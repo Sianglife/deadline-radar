@@ -4,8 +4,10 @@ var path = require('path');
 var cookieParser = require('cookie-parser');
 var logger = require('morgan');
 
-var indexRouter = require('./routes/index');
-var usersRouter = require('./routes/users');
+var tasksRouter = require('./routes/tasks');
+var accountsRouter = require('./routes/accounts');
+var preferenceRouter = require('./routes/preference');
+var subjectsRouter = require('./routes/subjects');
 
 var app = express();
 
@@ -15,16 +17,18 @@ app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
 app.use(express.static(path.join(__dirname, 'public')));
 
-app.use('/', indexRouter);
-app.use('/users', usersRouter);
+app.use('/tasks', tasksRouter);
+app.use('/', accountsRouter);
+app.use('/perfer', preferenceRouter);
+app.use('/subject', subjectsRouter);
 
 // catch 404 and forward to error handler
-app.use(function(req, res, next) {
+app.use(() => {
   next(createError(404));
 });
 
 // error handler
-app.use(function(err, req, res, next) {
+app.use(() => {
   if (res.headersSent) return next(err);
 
   var status = err.status || 500;
