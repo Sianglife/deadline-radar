@@ -11,10 +11,10 @@ const MongoStore = require("connect-mongodb-session")(session);
 // .env
 require('dotenv').config()
 
-var tasksRouter = require('./routes/tasks');
-var accountsRouter = require('./routes/accounts');
+var taskRouter = require('./routes/task');
+var userRouter = require('./routes/user');
 var preferenceRouter = require('./routes/preference');
-var subjectsRouter = require('./routes/subjects');
+var courseRouter = require('./routes/course');
 
 var app = express();
 
@@ -45,10 +45,10 @@ app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
 app.use(express.static(path.join(__dirname, 'public')));
 
-app.use('/tasks', tasksRouter);
-app.use('/', accountsRouter);
+app.use('/task', taskRouter);
+app.use('/', userRouter);
 app.use('/perfer', preferenceRouter);
-app.use('/subject', subjectsRouter);
+app.use('/course', courseRouter);
 
 // catch 404 and forward to error handler
 app.use(() => {

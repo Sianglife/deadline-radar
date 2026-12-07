@@ -35,6 +35,8 @@ router.post('/signup/', async (req, res) => {
             });
         }
 
+        // TODO: email check
+
         // Hash Password
         const passwdHash = await bcrypt.hash(password, 12);
 
