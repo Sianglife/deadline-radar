@@ -28,6 +28,7 @@ app.use(session({
 
   store: new MongoStore({
     uri: process.env.MONGO_URI,
+    databaseName: 'session'
   }),
 
   cookie: {
