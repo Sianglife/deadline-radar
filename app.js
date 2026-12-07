@@ -51,12 +51,12 @@ app.use('/perfer', preferenceRouter);
 app.use('/course', courseRouter);
 
 // catch 404 and forward to error handler
-app.use(() => {
+app.use((req, res, next) => {
   next(createError(404));
 });
 
 // error handler
-app.use(() => {
+app.use((req, res, next) => {
   if (res.headersSent) return next(err);
 
   var status = err.status || 500;
