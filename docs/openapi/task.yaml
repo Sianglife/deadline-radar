@@ -1,0 +1,225 @@
+paths:
+  /task/:
+    get:
+      summary: 查詢任務清單
+      description: 需要登入，不需傳入請求內容。
+      tags:
+        - Task
+      operationId: listTasks
+      responses:
+        "200":
+          description: 查詢成功。沒有任務時，`tasks` 為空陣列。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: success
+                  tasks:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Task"
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    patch:
+      summary: 修改任務
+      description: 需要登入。以 JSON 傳入自己的 `task_id`，以及至少一個要修改的欄位。可修改
+        `title`、`endTime`、`course_id`、`description` 與 `type`。
+      tags:
+        - Task
+      operationId: updateTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/TaskFields"
+                - type: object
+                  required:
+                    - task_id
+                  properties:
+                    task_id:
+                      $ref: "#/components/schemas/ObjectId"
+                  anyOf:
+                    - required:
+                        - title
+                    - required:
+                        - endTime
+                    - required:
+                        - course_id
+                    - required:
+                        - description
+                    - required:
+                        - type
+            example:
+              task_id: 507f1f77bcf86cd799439012
+              title: 作業一（更新）
+              description: ""
+      responses:
+        "200":
+          description: 任務修改成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: update task success
+        "400":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                invalidTaskId:
+                  value:
+                    message: invalid task_id
+                invalidTitle:
+                  value:
+                    message: invalid title
+                invalidEndTime:
+                  value:
+                    message: invalid endTime
+                invalidCourseId:
+                  value:
+                    message: invalid course_id
+                invalidDescription:
+                  value:
+                    message: invalid description
+                invalidType:
+                  value:
+                    message: invalid type
+                invalidTaskType:
+                  value:
+                    message: invalid task type
+                noFieldsToUpdate:
+                  value:
+                    message: no task fields to update
+                courseNotFound:
+                  value:
+                    message: course_id not found
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "404":
+          $ref: "#/components/responses/TaskNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      summary: 刪除任務
+      description: 需要登入。以 JSON 傳入自己的 `task_id`。
+      tags:
+        - Task
+      operationId: deleteTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - task_id
+              properties:
+                task_id:
+                  $ref: "#/components/schemas/ObjectId"
+      responses:
+        "200":
+          description: 任務刪除成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: delete task success
+        "400":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: invalid task_id
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "404":
+          $ref: "#/components/responses/TaskNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /task/add:
+    post:
+      summary: 新增任務
+      description: 需要登入。以 JSON 傳入 `title`、`endTime`、`course_id` 與 `type`，可選填
+        `description`。`course_id` 必須為自己的課程。
+      tags:
+        - Task
+      operationId: createTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/TaskFields"
+                - type: object
+                  required:
+                    - title
+                    - endTime
+                    - course_id
+                    - type
+            example:
+              title: 資料結構作業一
+              endTime: 2026-12-14T23:59:00+08:00
+              course_id: 507f1f77bcf86cd799439011
+              description: 完成第一章習題
+              type: homework
+      responses:
+        "200":
+          description: 任務新增成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: add task success
+                  task_id:
+                    allOf:
+                      - $ref: "#/components/schemas/ObjectId"
+                    example: 507f1f77bcf86cd799439012
+        "400":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                invalidTitle:
+                  value:
+                    message: invalid title
+                invalidEndTime:
+                  value:
+                    message: invalid endTime
+                invalidCourseId:
+                  value:
+                    message: invalid course_id
+                invalidDescription:
+                  value:
+                    message: invalid description
+                invalidType:
+                  value:
+                    message: invalid type
+                invalidTaskType:
+                  value:
+                    message: invalid task type
+                courseNotFound:
+                  value:
+                    message: course_id not found
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "500":
+          $ref: "#/components/responses/ServerError"

@@ -18,6 +18,9 @@ var courseRouter = require('./routes/course');
 
 var app = express();
 
+// Documentation does not require a database session.
+app.use('/docs', require('./docs'));
+
 
 // session settings
 app.use(session({

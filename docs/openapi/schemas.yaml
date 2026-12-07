@@ -1,0 +1,184 @@
+components:
+  securitySchemes:
+    cookieAuth:
+      description: 登入後由瀏覽器保存 `session` Cookie，後續同源請求會自動帶入。Cookie 有效期限為一天，正式環境須使用 HTTPS。
+      type: apiKey
+      in: cookie
+      name: session
+  schemas:
+    Message:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+    ObjectId:
+      type: string
+      pattern: ^[a-fA-F0-9]{24}$
+      example: 507f1f77bcf86cd799439011
+    NonBlankString:
+      description: 字串至少須包含一個非空白字元。
+      type: string
+      pattern: \S
+    CountdownInput:
+      description: 倒數設定值。接受數字或字串；轉換為數字後，必須是 0 到 9007199254740991 之間的整數。
+      oneOf:
+        - type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        - type: string
+          pattern: \S
+      example: 3
+    User:
+      type: object
+      properties:
+        name:
+          type: string
+          example: 同學
+        email:
+          type: string
+          example: student@example.com
+        preference:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          example: 3
+        createdAt:
+          type: string
+          format: date-time
+        updateAt:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+    Course:
+      type: object
+      properties:
+        _id:
+          $ref: "#/components/schemas/ObjectId"
+        name:
+          type: string
+          example: 資料結構
+        owner:
+          description: 課程擁有者的電子郵件地址，由目前的登入狀態決定。
+          type: string
+          example: student@example.com
+        createAt:
+          type: string
+          format: date-time
+        updateAt:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+    TaskFields:
+      type: object
+      properties:
+        title:
+          description: 任務標題。儲存前會移除前後空白。
+          allOf:
+            - $ref: "#/components/schemas/NonBlankString"
+          example: 資料結構作業一
+        endTime:
+          description: 截止時間。須為 JavaScript Date 可解析的字串，建議使用包含時區的 ISO 8601 格式。
+          type: string
+          example: 2026-12-14T23:59:00+08:00
+        course_id:
+          $ref: "#/components/schemas/ObjectId"
+        description:
+          description: 任務說明，前後空白會保留。新增時可省略，預設為空字串；修改時可傳入空字串或 null 來清空內容。
+          type: string
+          nullable: true
+          example: 完成第一章習題
+        type:
+          description: 任務類型。homework 表示作業，test 表示考試。儲存前會移除前後空白。
+          type: string
+          enum:
+            - homework
+            - test
+          example: homework
+    Task:
+      type: object
+      properties:
+        _id:
+          $ref: "#/components/schemas/ObjectId"
+        title:
+          type: string
+          example: 資料結構作業一
+        endTime:
+          type: string
+          format: date-time
+        course_id:
+          $ref: "#/components/schemas/ObjectId"
+        description:
+          type: string
+          example: 完成第一章習題
+        type:
+          type: string
+          enum:
+            - homework
+            - test
+        owner:
+          description: 任務擁有者的電子郵件地址，由目前的登入狀態決定。
+          type: string
+          example: student@example.com
+        createAt:
+          type: string
+          format: date-time
+        updateAt:
+          type: string
+          format: date-time
+          nullable: true
+          example: null
+  responses:
+    Success:
+      description: 操作成功。
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Message"
+          example:
+            message: success
+    LoginRequired:
+      description: ""
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Message"
+          example:
+            message: please login first
+    UserNotFound:
+      description: ""
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Message"
+          example:
+            message: user not found
+    CourseNotFound:
+      description: ""
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Message"
+          example:
+            message: course not found
+    TaskNotFound:
+      description: ""
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Message"
+          example:
+            message: task not found
+    ServerError:
+      description: ""
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Message"
+          examples:
+            databaseError:
+              value:
+                message: "Server Error: Error: database unavailable"

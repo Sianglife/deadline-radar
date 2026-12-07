@@ -1,0 +1,218 @@
+paths:
+  /signup/:
+    post:
+      summary: 註冊帳號
+      description: 以 JSON 傳入 `email`、`password`、`name` 與 `preference`。請在未登入狀態下呼叫。
+      tags:
+        - User
+      operationId: signup
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+                - name
+                - preference
+              properties:
+                email:
+                  description: 電子郵件地址。儲存前會移除前後空白。目前不檢查電子郵件格式。
+                  allOf:
+                    - $ref: "#/components/schemas/NonBlankString"
+                  example: student@example.com
+                password:
+                  description: 密碼。至少須包含一個非空白字元，前後空白會保留。
+                  allOf:
+                    - $ref: "#/components/schemas/NonBlankString"
+                  example: example-password
+                name:
+                  description: 顯示名稱。儲存前會移除前後空白。
+                  allOf:
+                    - $ref: "#/components/schemas/NonBlankString"
+                  example: 同學
+                preference:
+                  $ref: "#/components/schemas/CountdownInput"
+      responses:
+        "200":
+          $ref: "#/components/responses/Success"
+        "400":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                invalidEmail:
+                  value:
+                    message: invalid email
+                invalidPassword:
+                  value:
+                    message: invalid password
+                invalidName:
+                  value:
+                    message: invalid name
+                invalidPreference:
+                  value:
+                    message: invalid preference
+                emailAlreadyExists:
+                  value:
+                    message: email already exists
+        "401":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: Cannot signup when logged in
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /login/:
+    post:
+      summary: 登入帳號
+      description: 以 JSON 傳入 `email` 與 `password`。請在未登入狀態下呼叫。
+      tags:
+        - User
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  description: 註冊時使用的電子郵件地址。比對前會移除前後空白。
+                  allOf:
+                    - $ref: "#/components/schemas/NonBlankString"
+                  example: student@example.com
+                password:
+                  description: 註冊時設定的密碼。比對時會保留前後空白。
+                  allOf:
+                    - $ref: "#/components/schemas/NonBlankString"
+                  example: example-password
+      responses:
+        "200":
+          description: 登入成功。
+          headers:
+            Set-Cookie:
+              description: 登入憑證。Cookie 設有 HttpOnly；正式環境另設有 Secure。
+              schema:
+                type: string
+              example: session=s%3Aexample.signature; Path=/; HttpOnly; SameSite=Lax
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: success
+        "400":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                invalidEmail:
+                  value:
+                    message: invalid email
+                invalidPassword:
+                  value:
+                    message: invalid password
+        "401":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: Cannot login again when logged in
+        "403":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: login failed
+        "404":
+          $ref: "#/components/responses/UserNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /logout/:
+    get:
+      summary: 登出帳號
+      description: 不需傳入請求內容，可在已登入或未登入狀態下呼叫。
+      tags:
+        - User
+      operationId: logout
+      security: []
+      responses:
+        "200":
+          description: 登出成功。
+          headers:
+            Set-Cookie:
+              description: 將 `session` Cookie 的到期時間設為過去，並以 `/` 為路徑清除 Cookie。
+              schema:
+                type: string
+              example: session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly;
+                SameSite=Lax
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: logout success
+        "500":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                sessionStoreError:
+                  value:
+                    message: "logout failed: Error: session store unavailable"
+  /user:
+    get:
+      summary: 查詢使用者資料
+      description: 需要登入，不需傳入請求內容。
+      tags:
+        - User
+      operationId: getUser
+      responses:
+        "200":
+          description: 查詢成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: OK
+                  userData:
+                    type: object
+                    nullable: true
+                    allOf:
+                      - $ref: "#/components/schemas/User"
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "500":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                databaseError:
+                  value:
+                    message: "Server Error Error: database unavailable"

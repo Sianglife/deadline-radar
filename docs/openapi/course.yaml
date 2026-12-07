@@ -1,0 +1,162 @@
+paths:
+  /course/:
+    get:
+      summary: 查詢課程清單
+      description: 需要登入，不需傳入請求內容。
+      tags:
+        - Course
+      operationId: listCourses
+      responses:
+        "200":
+          description: 查詢成功。沒有課程時，`courses` 為空陣列。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: success
+                  courses:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Course"
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    patch:
+      summary: 修改課程名稱
+      description: 需要登入。以 JSON 傳入自己的 `course_id` 與新的 `course_name`。
+      tags:
+        - Course
+      operationId: updateCourse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - course_id
+                - course_name
+              properties:
+                course_id:
+                  $ref: "#/components/schemas/ObjectId"
+                course_name:
+                  allOf:
+                    - $ref: "#/components/schemas/NonBlankString"
+                  example: 進階資料結構
+      responses:
+        "200":
+          description: 課程修改成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: update course success
+        "400":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                invalidCourseId:
+                  value:
+                    message: invalid course_id
+                invalidCourseName:
+                  value:
+                    message: invalid course_name
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "404":
+          $ref: "#/components/responses/CourseNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      summary: 刪除課程
+      description: 需要登入。以 JSON 傳入自己的 `course_id`。
+      tags:
+        - Course
+      operationId: deleteCourse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - course_id
+              properties:
+                course_id:
+                  $ref: "#/components/schemas/ObjectId"
+      responses:
+        "200":
+          description: 課程刪除成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: delete course success
+        "400":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: invalid course_id
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "404":
+          $ref: "#/components/responses/CourseNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /course/new/:
+    post:
+      summary: 新增課程
+      description: 需要登入。以 JSON 傳入 `course_name`。
+      tags:
+        - Course
+      operationId: createCourse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - course_name
+              properties:
+                course_name:
+                  allOf:
+                    - $ref: "#/components/schemas/NonBlankString"
+                  example: 資料結構
+      responses:
+        "200":
+          description: 課程新增成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: add course success
+                  course_id:
+                    $ref: "#/components/schemas/ObjectId"
+        "400":
+          description: ""
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: invalid course_name
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "500":
+          $ref: "#/components/responses/ServerError"
