@@ -23,11 +23,21 @@ router.post('/signup/', async (req, res) => {
     }
 
     try {
-        const passwdHash = await bcrypt.hash(password, 12);
-
-        await client.connect();
-
         const accounts = client.db(db_name).collection('accounts');
+
+        // validate if user exists
+        const existUserData = accounts.findOne({
+            email: email,
+        });
+
+        if (existUserData) {
+            return res.status(400).json({
+                message: "email already exists"
+            });
+        }
+
+        // Hash Password
+        const passwdHash = await bcrypt.hash(password, 12);
 
         await accounts.insertOne({
             name: name,
@@ -46,8 +56,6 @@ router.post('/signup/', async (req, res) => {
         return res.status(500).json({
             message: `Server Error: ${err}`
         });
-    } finally {
-        await client.close();
     }
 });
 
@@ -64,8 +72,6 @@ router.post('/login/', async (req, res) => {
     }
 
     try {
-        await client.connect();
-
         const accounts = client.db(db_name).collection('accounts');
 
         const userData = await accounts.findOne({
@@ -107,8 +113,6 @@ router.post('/login/', async (req, res) => {
         return res.status(500).json({
             message: `Server Error: ${err}`
         });
-    } finally {
-        await client.close();
     }
 });
 
