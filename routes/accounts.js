@@ -26,7 +26,7 @@ router.post('/signup/', async (req, res) => {
         const accounts = client.db(db_name).collection('accounts');
 
         // validate if user exists
-        const existUserData = accounts.findOne({
+        const existUserData = await accounts.findOne({
             email: email,
         });
 
