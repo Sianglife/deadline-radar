@@ -142,14 +142,19 @@ router.post('/login/', async (req, res) => {
 });
 
 router.get('/logout/', (req, res) => {
-    // clear session
-    res.clearCookie('connect.sid');
     req.session.destroy((err) => {
         if (err) {
             return res.status(500).json({
                 message: `logout failed: ${err}`
             });
-        } else {            
+        } else {
+            // Match the session cookie configured in app.js; omit maxAge/expires.
+            res.clearCookie('session', {
+                path: '/',
+                httpOnly: true,
+                secure: process.env.NODE_ENV === 'production',
+                sameSite: 'lax',
+            });
             return res.json({
                 message: 'logout success'
             });
