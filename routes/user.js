@@ -28,7 +28,16 @@ router.post('/signup/', async (req, res) => {
         data[field] = field === 'password' ? value : value.trim();
     }
 
+    
     const { email, password, name, preference } = data;
+    
+    // validate countdown prefer is a non-negative integeer
+    const countdown = Number(preference);
+    if (!Number.isSafeInteger(countdown) || countdown < 0) {
+        return res.status(400).json({
+            message: 'invalid preference'
+        });
+    }
 
     try {
         const users = client.db(mongo_db_name).collection('users');
@@ -53,7 +62,7 @@ router.post('/signup/', async (req, res) => {
             name: name,
             email: email,
             passwdHash: passwdHash,
-            preference: preference,
+            preference: countdown,
             createdAt: new Date(),
             updateAt: null,
         });
