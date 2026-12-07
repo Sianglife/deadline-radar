@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "start": "node ./bin/www",
-    "dev": "node ./bin/www --watch"
+    "dev": "node --watch ./bin/www"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
