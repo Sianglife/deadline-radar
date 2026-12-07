@@ -8,20 +8,30 @@ const { mongo_db_name, client } = require('../lib/db');
 
 // Fields: email, password, name, preference
 router.post('/signup/', async (req, res) => {
-    const email = req.body.email ?? '';
-    const password = req.body.password ?? '';
-    const name = req.body.name ?? '';
-    const preference = req.body.preference ?? '';
+    const body = req.body ?? {};
+    const data = {};
 
-    // validate input
-    if (!(email && password && name && preference)) {
-        return res.status(400).json({
-            message: 'input cannot be empty.',
-        });
+    // validate required fields and field types
+    for (const field of ['email', 'password', 'name', 'preference']) {
+        const value = body[field];
+        if (field === 'preference' && typeof value === 'number' && Number.isFinite(value)) {
+            data[field] = value;
+            continue;
+        }
+
+        if (typeof value !== 'string' || !value.trim()) {
+            return res.status(400).json({
+                message: `invalid ${field}`,
+            });
+        }
+
+        data[field] = field === 'password' ? value : value.trim();
     }
 
+    const { email, password, name, preference } = data;
+
     try {
-        const users = client.db(db_name).collection('users');
+        const users = client.db(mongo_db_name).collection('users');
 
         // validate if user exists
         const existUserData = await users.findOne({
@@ -61,18 +71,25 @@ router.post('/signup/', async (req, res) => {
 
 // Fields: email, password
 router.post('/login/', async (req, res) => {
-    const email = req.body.email ?? '';
-    const password = req.body.password ?? '';
+    const body = req.body ?? {};
+    const data = {};
 
-    // validate input
-    if (!(email && password)) {
-        return res.status(400).json({
-            message: 'input cannot be empty.',
-        });
+    // validate required fields and field types
+    for (const field of ['email', 'password']) {
+        const value = body[field];
+        if (typeof value !== 'string' || !value.trim()) {
+            return res.status(400).json({
+                message: `invalid ${field}`,
+            });
+        }
+
+        data[field] = field === 'password' ? value : value.trim();
     }
 
+    const { email, password } = data;
+
     try {
-        const users = client.db(db_name).collection('users');
+        const users = client.db(mongo_db_name).collection('users');
 
         const userData = await users.findOne({
             email: email,
