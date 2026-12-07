@@ -47,7 +47,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 app.use('/task', taskRouter);
 app.use('/', userRouter);
-app.use('/perfer', preferenceRouter);
+app.use('/prefer', preferenceRouter);
 app.use('/course', courseRouter);
 
 // catch 404 and forward to error handler
