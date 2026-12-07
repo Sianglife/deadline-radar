@@ -4,6 +4,9 @@ var path = require('path');
 var cookieParser = require('cookie-parser');
 var logger = require('morgan');
 
+// .env
+require('dotenv').config()
+
 var tasksRouter = require('./routes/tasks');
 var accountsRouter = require('./routes/accounts');
 var preferenceRouter = require('./routes/preference');
