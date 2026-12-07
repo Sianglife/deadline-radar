@@ -21,14 +21,14 @@ router.get('/', auth, async (req, res) => {
     }
 });
 
-// Fields: title, endTime, courseId, description (optional), type
+// Fields: title, endTime, course_id, description (optional), type
 router.post('/add', auth, async (req, res) => {
     const owner = req.session.userId;
     const body = req.body ?? {};
     const data = {};
 
     // validate required fields and field types
-    for (const field of ['title', 'endTime', 'courseId', 'description', 'type']) {
+    for (const field of ['title', 'endTime', 'course_id', 'description', 'type']) {
         const value = body[field] ?? (field === 'description' ? '' : undefined);
         if (typeof value !== 'string' || (field !== 'description' && !value.trim())) {
             return res.status(400).json({
@@ -46,13 +46,13 @@ router.post('/add', auth, async (req, res) => {
         });
     }
 
-    // validate courseId
-    if (!ObjectId.isValid(data.courseId)) {
+    // validate course_id
+    if (!ObjectId.isValid(data.course_id)) {
         return res.status(400).json({
-            message: 'invalid courseId',
+            message: 'invalid course_id',
         });
     }
-    data.courseId = new ObjectId(data.courseId);
+    data.course_id = new ObjectId(data.course_id);
 
     // validate endTime
     const endTime = new Date(data.endTime);
@@ -67,13 +67,13 @@ router.post('/add', auth, async (req, res) => {
         // validate course ownership
         const courses = client.db(mongo_db_name).collection('courses');
         const courseData = await courses.findOne({
-            _id: data.courseId,
+            _id: data.course_id,
             owner: owner,
         });
 
         if (!courseData) {
             return res.status(400).json({
-                message: 'courseId not found'
+                message: 'course_id not found'
             });
         }
 
@@ -145,7 +145,7 @@ router.patch('/', auth, async (req, res) => {
     const data = {};
 
     // validate supplied fields
-    for (const field of ['title', 'endTime', 'courseId', 'description', 'type']) {
+    for (const field of ['title', 'endTime', 'course_id', 'description', 'type']) {
         if (body[field] === undefined) continue;
 
         const value = body[field] ?? (field === 'description' ? '' : undefined);
@@ -172,14 +172,14 @@ router.patch('/', auth, async (req, res) => {
         });
     }
 
-    // validate courseId
-    if (data.courseId !== undefined) {
-        if (!ObjectId.isValid(data.courseId)) {
+    // validate course_id
+    if (data.course_id !== undefined) {
+        if (!ObjectId.isValid(data.course_id)) {
             return res.status(400).json({
-                message: 'invalid courseId',
+                message: 'invalid course_id',
             });
         }
-        data.courseId = new ObjectId(data.courseId);
+        data.course_id = new ObjectId(data.course_id);
     }
 
     // validate endTime
@@ -195,16 +195,16 @@ router.patch('/', auth, async (req, res) => {
 
     try {
         // validate course ownership
-        if (data.courseId !== undefined) {
+        if (data.course_id !== undefined) {
             const courses = client.db(mongo_db_name).collection('courses');
             const courseData = await courses.findOne({
-                _id: data.courseId,
+                _id: data.course_id,
                 owner: req.session.userId,
             });
 
             if (!courseData) {
                 return res.status(400).json({
-                    message: 'courseId not found'
+                    message: 'course_id not found'
                 });
             }
         }
