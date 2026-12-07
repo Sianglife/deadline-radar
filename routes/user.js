@@ -5,9 +5,15 @@ var router = express.Router();
 const bcrypt = require('bcrypt');
 
 const { mongo_db_name, client } = require('../lib/db');
+const auth = require('../lib/auth');
 
 // Fields: email, password, name, preference
 router.post('/signup/', async (req, res) => {
+    if (req.session?.isLogin) {
+        return res.status(401).json({
+            message: 'Cannot signup when logged in'
+        });
+    }
     const body = req.body ?? {};
     const data = {};
 
@@ -80,6 +86,11 @@ router.post('/signup/', async (req, res) => {
 
 // Fields: email, password
 router.post('/login/', async (req, res) => {
+    if (req.session?.isLogin) {
+        return res.status(401).json({
+            message: 'Cannot login again when logged in'
+        });
+    }
     const body = req.body ?? {};
     const data = {};
 
@@ -145,5 +156,32 @@ router.get('/logout/', (req, res) => {
         }
     })
 });
+
+router.get('/user', auth, async (req, res) => {
+    const user = req.session.userId;
+    try {
+        const users = client.db(mongo_db_name).collection('users');
+
+        const userData = await users.findOne({
+            email: user
+        },{ projection: {
+            _id: 0,
+            name: 1,
+            email: 1,
+            preference: 1,
+            createdAt: 1,
+            updateAt: 1
+        }});
+
+        return res.json({
+            message: 'OK',
+            userData: userData
+        });
+    } catch (err) {
+        return res.status(500).json({
+            message: `Server Error ${err}`
+        });
+    }
+})
 
 module.exports = router;
