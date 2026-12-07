@@ -1,0 +1,101 @@
+[
+  {
+    "_id": {
+      "$oid": "dec202600000000000000064"
+    },
+    "name": "網頁程式設計",
+    "owner": "demo1@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec202600000000000000065"
+    },
+    "name": "資料庫系統",
+    "owner": "demo1@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec202600000000000000066"
+    },
+    "name": "作業系統",
+    "owner": "demo1@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec202600000000000000067"
+    },
+    "name": "Python 程式設計",
+    "owner": "demo2@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec202600000000000000068"
+    },
+    "name": "計算機組織",
+    "owner": "demo2@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec202600000000000000069"
+    },
+    "name": "網頁程式設計",
+    "owner": "demo2@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec20260000000000000006a"
+    },
+    "name": "數位系統設計",
+    "owner": "demo3@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec20260000000000000006b"
+    },
+    "name": "程式語言",
+    "owner": "demo3@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec20260000000000000006c"
+    },
+    "name": "軟體工程",
+    "owner": "demo3@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  }
+]
