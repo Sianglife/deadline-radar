@@ -86,21 +86,9 @@ router.post('/login/', async (req, res) => {
 
         const isMatch = await bcrypt.compare(password, userData.passwdHash);
         if (isMatch) {
-            const sessionToken = crypto.randomBytes(32).toString('hex');
-            const sessionDuration = 24 * 60 * 60 * 1000;
-            await client.db(db_name).collection('sessions').insertOne({
-                tokenHash: crypto.createHash('sha256').update(sessionToken).digest('hex'),
-                userId: userData._id,
-                createdAt: new Date(),
-                expiresAt: new Date(Date.now() + sessionDuration),
-            });
-            res.cookie('session', sessionToken, {
-                httpOnly: true,
-                secure: process.env.NODE_ENV === 'production',
-                sameSite: 'lax',
-                maxAge: sessionDuration,
-                path: '/',
-            });
+            // Issue Session
+            req.session.userId = userData.email;
+            req.session.isLogin = true;
             return res.json({
                 message: 'success'
             })
@@ -116,7 +104,20 @@ router.post('/login/', async (req, res) => {
     }
 });
 
-router.get('/logout/', () => {
+router.get('/logout/', (req, res) => {
+    // clear session
+    // res.clearCookie('connect.sid');
+    req.session.destroy((err) => {
+        if (err) {
+            return res.status(500).json({
+                message: `logout failed: ${err}`
+            });
+        } else {            
+            return res.json({
+                message: 'logout success'
+            });
+        }
+    })
 });
 
 module.exports = router;
