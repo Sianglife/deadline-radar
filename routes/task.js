@@ -1,19 +1,239 @@
 var express = require('express');
 var router = express.Router();
 
-router.get('/', () => {
+const auth = require('../lib/auth');
+const { ObjectId } = require('mongodb');
+const { mongo_db_name, client } = require('../lib/db');
+
+router.get('/', auth, async (req, res) => {
+    try {
+        const tasks = client.db(mongo_db_name).collection('tasks');
+        const taskData = await tasks.find({ owner: req.session.userId }).toArray();
+
+        return res.json({
+            message: 'success',
+            tasks: taskData,
+        });
+    } catch (err) {
+        return res.status(500).json({
+            message: `Server Error: ${err}`
+        });
+    }
 });
 
-// Fields: title, subject, end-time, class-id, description, type
-router.post('/add', () => {
+// Fields: title, endTime, courseId, description (optional), type
+router.post('/add', auth, async (req, res) => {
+    const owner = req.session.userId;
+    const body = req.body ?? {};
+    const data = {};
+
+    // validate required fields and field types
+    for (const field of ['title', 'endTime', 'courseId', 'description', 'type']) {
+        const value = body[field] ?? (field === 'description' ? '' : undefined);
+        if (typeof value !== 'string' || (field !== 'description' && !value.trim())) {
+            return res.status(400).json({
+                message: `invalid ${field}`,
+            });
+        }
+
+        data[field] = field === 'description' ? value : value.trim();
+    }
+
+    // validate task type
+    if (!['homework', 'test'].includes(data.type)) {
+        return res.status(400).json({
+            message: 'invalid task type',
+        });
+    }
+
+    // validate courseId
+    if (!ObjectId.isValid(data.courseId)) {
+        return res.status(400).json({
+            message: 'invalid courseId',
+        });
+    }
+    data.courseId = new ObjectId(data.courseId);
+
+    // validate endTime
+    const endTime = new Date(data.endTime);
+    if (Number.isNaN(endTime.getTime())) {
+        return res.status(400).json({
+            message: 'invalid endTime',
+        });
+    }
+    data.endTime = endTime;
+
+    try {
+        // validate course ownership
+        const courses = client.db(mongo_db_name).collection('courses');
+        const courseData = await courses.findOne({
+            _id: data.courseId,
+            owner: owner,
+        });
+
+        if (!courseData) {
+            return res.status(400).json({
+                message: 'courseId not found'
+            });
+        }
+
+        const tasks = client.db(mongo_db_name).collection('tasks');
+        const result = await tasks.insertOne({
+            ...data,
+            owner: owner,
+            createAt: new Date(),
+            updateAt: null,
+        });
+
+        return res.json({
+            message: 'add task success',
+            task_id: result.insertedId,
+        });
+    } catch (err) {
+        return res.status(500).json({
+            message: `Server Error: ${err}`
+        });
+    }
 });
 
 // Fields: task_id
-router.delete('/', () => {
+router.delete('/', auth, async (req, res) => {
+    const task_id = req.body?.task_id;
+
+    // validate task_id
+    if (typeof task_id !== 'string' || !ObjectId.isValid(task_id)) {
+        return res.status(400).json({
+            message: 'invalid task_id'
+        });
+    }
+
+    try {
+        const tasks = client.db(mongo_db_name).collection('tasks');
+        const result = await tasks.deleteOne({
+            _id: new ObjectId(task_id),
+            owner: req.session.userId,
+        });
+
+        if (result.deletedCount === 0) {
+            return res.status(404).json({
+                message: 'task not found'
+            });
+        }
+
+        return res.json({
+            message: 'delete task success'
+        });
+    } catch (err) {
+        return res.status(500).json({
+            message: `Server Error: ${err}`
+        });
+    }
 });
 
 // Fields: task_id and task fields to update
-router.put('/', () => {
+router.patch('/', auth, async (req, res) => {
+    const task_id = req.body?.task_id;
+
+    // validate task_id
+    if (typeof task_id !== 'string' || !ObjectId.isValid(task_id)) {
+        return res.status(400).json({
+            message: 'invalid task_id'
+        });
+    }
+
+    const body = req.body ?? {};
+    const data = {};
+
+    // validate supplied fields
+    for (const field of ['title', 'endTime', 'courseId', 'description', 'type']) {
+        if (body[field] === undefined) continue;
+
+        const value = body[field] ?? (field === 'description' ? '' : undefined);
+        if (typeof value !== 'string' || (field !== 'description' && !value.trim())) {
+            return res.status(400).json({
+                message: `invalid ${field}`,
+            });
+        }
+
+        data[field] = field === 'description' ? value : value.trim();
+    }
+
+    // validate update is not empty
+    if (Object.keys(data).length === 0) {
+        return res.status(400).json({
+            message: 'no task fields to update',
+        });
+    }
+
+    // validate task type
+    if (data.type !== undefined && !['homework', 'test'].includes(data.type)) {
+        return res.status(400).json({
+            message: 'invalid task type',
+        });
+    }
+
+    // validate courseId
+    if (data.courseId !== undefined) {
+        if (!ObjectId.isValid(data.courseId)) {
+            return res.status(400).json({
+                message: 'invalid courseId',
+            });
+        }
+        data.courseId = new ObjectId(data.courseId);
+    }
+
+    // validate endTime
+    if (data.endTime !== undefined) {
+        const endTime = new Date(data.endTime);
+        if (Number.isNaN(endTime.getTime())) {
+            return res.status(400).json({
+                message: 'invalid endTime',
+            });
+        }
+        data.endTime = endTime;
+    }
+
+    try {
+        // validate course ownership
+        if (data.courseId !== undefined) {
+            const courses = client.db(mongo_db_name).collection('courses');
+            const courseData = await courses.findOne({
+                _id: data.courseId,
+                owner: req.session.userId,
+            });
+
+            if (!courseData) {
+                return res.status(400).json({
+                    message: 'courseId not found'
+                });
+            }
+        }
+
+        const tasks = client.db(mongo_db_name).collection('tasks');
+        const result = await tasks.updateOne({
+            _id: new ObjectId(task_id),
+            owner: req.session.userId,
+        }, {
+            $set: {
+                ...data,
+                updateAt: new Date(),
+            },
+        });
+
+        if (result.matchedCount === 0) {
+            return res.status(404).json({
+                message: 'task not found'
+            });
+        }
+
+        return res.json({
+            message: 'update task success'
+        });
+    } catch (err) {
+        return res.status(500).json({
+            message: `Server Error: ${err}`
+        });
+    }
 });
 
 module.exports = router;
