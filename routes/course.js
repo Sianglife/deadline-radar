@@ -1,19 +1,138 @@
 var express = require('express');
 var router = express.Router();
 
-router.get('/', () => {
+const auth = require('../lib/auth');
+const { ObjectId } = require('mongodb');
+const { mongo_db_name, client } = require('../lib/db');
+
+router.get('/', auth, async (req, res) => {
+    try {
+        const courses = client.db(mongo_db_name).collection('courses');
+        const courseData = await courses.find({ owner: req.session.userId }).toArray();
+
+        return res.json({
+            message: 'success',
+            courses: courseData,
+        });
+    } catch (err) {
+        return res.status(500).json({
+            message: `Server Error: ${err}`
+        });
+    }
 });
 
-// Fields: subject_name
-router.post('/new/', () => {
+// Fields: course_name
+router.post('/new/', auth, async (req, res) => {
+    const body = req.body ?? {};
+    const course_name = body.course_name;
+
+    // validate course_name
+    if (typeof course_name !== 'string' || !course_name.trim()) {
+        return res.status(400).json({
+            message: 'invalid course_name'
+        });
+    }
+
+    try {
+        const courses = client.db(mongo_db_name).collection('courses');
+        const result = await courses.insertOne({
+            name: course_name.trim(),
+            owner: req.session.userId,
+            createAt: new Date(),
+            updateAt: null,
+        });
+
+        return res.json({
+            message: 'add course success',
+            course_id: result.insertedId,
+        });
+    } catch (err) {
+        return res.status(500).json({
+            message: `Server Error: ${err}`
+        });
+    }
 });
 
-// Fields: subject_id
-router.post('/remove/', () => {
+// Fields: course_id
+router.delete('/', auth, async (req, res) => {
+    const course_id = req.body?.course_id;
+
+    // validate course_id
+    if (typeof course_id !== 'string' || !ObjectId.isValid(course_id)) {
+        return res.status(400).json({
+            message: 'invalid course_id'
+        });
+    }
+
+    try {
+        const courses = client.db(mongo_db_name).collection('courses');
+        const result = await courses.deleteOne({
+            _id: new ObjectId(course_id),
+            owner: req.session.userId,
+        });
+
+        if (result.deletedCount === 0) {
+            return res.status(404).json({
+                message: 'course not found'
+            });
+        }
+
+        return res.json({
+            message: 'delete course success'
+        });
+    } catch (err) {
+        return res.status(500).json({
+            message: `Server Error: ${err}`
+        });
+    }
 });
 
-// Fields: subject_id
-router.post('/update/', () => {
+// Fields: course_id, course_name
+router.patch('/', auth, async (req, res) => {
+    const body = req.body ?? {};
+    const course_id = body.course_id;
+    const course_name = body.course_name;
+
+    // validate course_id
+    if (typeof course_id !== 'string' || !ObjectId.isValid(course_id)) {
+        return res.status(400).json({
+            message: 'invalid course_id'
+        });
+    }
+
+    // validate course_name
+    if (typeof course_name !== 'string' || !course_name.trim()) {
+        return res.status(400).json({
+            message: 'invalid course_name'
+        });
+    }
+
+    try {
+        const courses = client.db(mongo_db_name).collection('courses');
+        const result = await courses.updateOne({
+            _id: new ObjectId(course_id),
+            owner: req.session.userId,
+        }, {
+            $set: {
+                name: course_name.trim(),
+                updateAt: new Date(),
+            },
+        });
+
+        if (result.matchedCount === 0) {
+            return res.status(404).json({
+                message: 'course not found'
+            });
+        }
+
+        return res.json({
+            message: 'update course success'
+        });
+    } catch (err) {
+        return res.status(500).json({
+            message: `Server Error: ${err}`
+        });
+    }
 });
 
 module.exports = router;
