@@ -4,8 +4,7 @@ var router = express.Router();
 // password hash
 const bcrypt = require('bcrypt');
 
-const client = require('../lib/db');
-const db_name = process.env.MONGO_DB_NAME ?? 'db';
+const { mongo_db_name, client } = require('../lib/db');
 
 // Fields: email, password, name, preference
 router.post('/signup/', async (req, res) => {
