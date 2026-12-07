@@ -3,7 +3,6 @@ var router = express.Router();
 
 // password hash
 const bcrypt = require('bcrypt');
-const crypto = require('node:crypto');
 
 const client = require('../lib/db');
 const db_name = process.env.MONGO_DB_NAME ?? 'db';
@@ -23,10 +22,10 @@ router.post('/signup/', async (req, res) => {
     }
 
     try {
-        const accounts = client.db(db_name).collection('accounts');
+        const users = client.db(db_name).collection('users');
 
         // validate if user exists
-        const existUserData = await accounts.findOne({
+        const existUserData = await users.findOne({
             email: email,
         });
 
@@ -39,7 +38,7 @@ router.post('/signup/', async (req, res) => {
         // Hash Password
         const passwdHash = await bcrypt.hash(password, 12);
 
-        await accounts.insertOne({
+        await users.insertOne({
             name: name,
             email: email,
             passwdHash: passwdHash,
@@ -72,9 +71,9 @@ router.post('/login/', async (req, res) => {
     }
 
     try {
-        const accounts = client.db(db_name).collection('accounts');
+        const users = client.db(db_name).collection('users');
 
-        const userData = await accounts.findOne({
+        const userData = await users.findOne({
             email: email,
         })
 
