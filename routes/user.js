@@ -33,16 +33,16 @@ router.post('/signup/', async (req, res) => {
 
         data[field] = field === 'password' ? value : value.trim();
     }
-
+    
+    const { email, password, name, preference } = data;
+    
     // check if password over size
     if (Buffer.byteLength(password, 'utf8') > 72) {
         return res.status(400).json({
             message: 'password must not exceed 72 UTF-8 bytes'
         });
     }
-    
-    const { email, password, name, preference } = data;
-    
+
     // validate countdown prefer is a non-negative integeer
     const countdown = Number(preference);
     if (!Number.isSafeInteger(countdown) || countdown < 0) {
@@ -120,7 +120,7 @@ router.post('/login/', async (req, res) => {
 
     
     const { email, password } = data;
-    
+
     // check if password over size
     if (Buffer.byteLength(password, 'utf8') > 72) {
         return res.status(400).json({
