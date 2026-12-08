@@ -46,8 +46,9 @@ router.post('/countdown/', auth, async (req, res) => {
             message: 'update countdown success'
         });
     } catch (err) {
+        console.error(err);
         return res.status(500).json({
-            message: `Server Error: ${err}`
+            message: 'ServerError'
         });
     }
 });
@@ -85,8 +86,9 @@ router.post('/name/', auth, async (req, res) => {
             message: 'update name success'
         });
     } catch (err) {
+        console.error(err);
         return res.status(500).json({
-            message: `Server Error: ${err}`
+            message: 'ServerError'
         });
     }
 });

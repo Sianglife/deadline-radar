@@ -60,9 +60,15 @@ app.use((req, res, next) => {
 
 // error handler
 app.use((err, req, res, next) => {
+  var status = err.status || 500;
+  if (status === 500) console.error(err);
+
   if (res.headersSent) return next(err);
 
-  var status = err.status || 500;
+  if (status === 500) {
+    return res.status(500).json({ message: 'ServerError' });
+  }
+
   res.status(status);
   res.sendFile(path.join(__dirname, 'views', status === 404 ? '404.html' : 'error.html'));
 });

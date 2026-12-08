@@ -16,8 +16,9 @@ router.get('/', auth, async (req, res) => {
             courses: courseData,
         });
     } catch (err) {
+        console.error(err);
         return res.status(500).json({
-            message: `Server Error: ${err}`
+            message: 'ServerError'
         });
     }
 });
@@ -48,8 +49,9 @@ router.post('/new/', auth, async (req, res) => {
             course_id: result.insertedId,
         });
     } catch (err) {
+        console.error(err);
         return res.status(500).json({
-            message: `Server Error: ${err}`
+            message: 'ServerError'
         });
     }
 });
@@ -99,8 +101,9 @@ router.delete('/', auth, async (req, res) => {
             });
         }
 
+        console.error(err);
         return res.status(500).json({
-            message: `Server Error: ${err}`
+            message: 'ServerError'
         });
     }
 });
@@ -147,8 +150,9 @@ router.patch('/', auth, async (req, res) => {
             message: 'update course success'
         });
     } catch (err) {
+        console.error(err);
         return res.status(500).json({
-            message: `Server Error: ${err}`
+            message: 'ServerError'
         });
     }
 });

@@ -90,8 +90,9 @@ router.post('/signup/', async (req, res) => {
                 message: 'email already exists'
             });
         }
+        console.error(err);
         return res.status(500).json({
-            message: `Server Error: ${err}`
+            message: 'ServerError'
         });
     }
 });
@@ -155,8 +156,9 @@ router.post('/login/', async (req, res) => {
             })
         }
     } catch (err) {
+        console.error(err);
         return res.status(500).json({
-            message: `Server Error: ${err}`
+            message: 'ServerError'
         });
     }
 });
@@ -164,8 +166,9 @@ router.post('/login/', async (req, res) => {
 router.get('/logout/', (req, res) => {
     req.session.destroy((err) => {
         if (err) {
+            console.error(err);
             return res.status(500).json({
-                message: `logout failed: ${err}`
+                message: 'ServerError'
             });
         } else {
             // Match the session cookie configured in app.js; omit maxAge/expires.
@@ -203,8 +206,9 @@ router.get('/user', auth, async (req, res) => {
             userData: userData
         });
     } catch (err) {
+        console.error(err);
         return res.status(500).json({
-            message: `Server Error ${err}`
+            message: 'ServerError'
         });
     }
 })

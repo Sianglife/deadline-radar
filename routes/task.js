@@ -15,8 +15,9 @@ router.get('/', auth, async (req, res) => {
             tasks: taskData,
         });
     } catch (err) {
+        console.error(err);
         return res.status(500).json({
-            message: `Server Error: ${err}`
+            message: 'ServerError'
         });
     }
 });
@@ -90,8 +91,9 @@ router.post('/add', auth, async (req, res) => {
             task_id: result.insertedId,
         });
     } catch (err) {
+        console.error(err);
         return res.status(500).json({
-            message: `Server Error: ${err}`
+            message: 'ServerError'
         });
     }
 });
@@ -124,8 +126,9 @@ router.delete('/', auth, async (req, res) => {
             message: 'delete task success'
         });
     } catch (err) {
+        console.error(err);
         return res.status(500).json({
-            message: `Server Error: ${err}`
+            message: 'ServerError'
         });
     }
 });
@@ -230,8 +233,9 @@ router.patch('/', auth, async (req, res) => {
             message: 'update task success'
         });
     } catch (err) {
+        console.error(err);
         return res.status(500).json({
-            message: `Server Error: ${err}`
+            message: 'ServerError'
         });
     }
 });
