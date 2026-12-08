@@ -13,6 +13,9 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                  - message
+                  - courses
                 properties:
                   message:
                     type: string
@@ -27,7 +30,7 @@ paths:
           $ref: "#/components/responses/ServerError"
     patch:
       summary: 修改課程名稱
-      description: 需要登入。以 JSON 傳入自己的 `course_id` 與新的 `course_name`。
+      description: 需要登入。以 JSON 或平面表單傳入自己的 `course_id` 與新的 `course_name`；更新時會記錄 updateAt。
       tags:
         - Course
       operationId: updateCourse
@@ -36,17 +39,10 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required:
-                - course_id
-                - course_name
-              properties:
-                course_id:
-                  $ref: "#/components/schemas/ObjectId"
-                course_name:
-                  allOf:
-                    - $ref: "#/components/schemas/NonBlankString"
-                  example: 進階資料結構
+              $ref: "#/components/schemas/UpdateCourseInput"
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/UpdateCourseInput"
       responses:
         "200":
           description: 課程修改成功。
@@ -57,7 +53,7 @@ paths:
               example:
                 message: update course success
         "400":
-          description: ""
+          description: course_id 格式不合法或 course_name 不是非空白字串。欄位驗證失敗回傳 JSON，請求解析失敗回傳 HTML。
           content:
             application/json:
               schema:
@@ -69,15 +65,25 @@ paths:
                 invalidCourseName:
                   value:
                     message: invalid course_name
+            text/html:
+              schema:
+                $ref: "#/components/schemas/HtmlError"
         "403":
           $ref: "#/components/responses/LoginRequired"
         "404":
           $ref: "#/components/responses/CourseNotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedEncoding"
         "500":
           $ref: "#/components/responses/ServerError"
     delete:
       summary: 刪除課程
-      description: 需要登入。以 JSON 傳入自己的 `course_id`。
+      description: |
+        需要登入。以 JSON 或平面表單傳入自己的 `course_id`。會在同一交易內刪除課程及該課程下自己的任務，提交成功後才回傳 200；任一步驟失敗會回滾。此功能需要支援交易的 MongoDB replica set 或 sharded cluster。
+
+        課程不存在或不屬於目前使用者時回傳 404。此交易不涵蓋其他請求同時新增或移入的任務；目前請避免同一課程的這些操作與刪課併發執行。
       tags:
         - Course
       operationId: deleteCourse
@@ -86,15 +92,13 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required:
-                - course_id
-              properties:
-                course_id:
-                  $ref: "#/components/schemas/ObjectId"
+              $ref: "#/components/schemas/DeleteCourseInput"
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/DeleteCourseInput"
       responses:
         "200":
-          description: 課程刪除成功。
+          description: 課程及其所屬任務的刪除交易已提交成功。
           content:
             application/json:
               schema:
@@ -102,23 +106,30 @@ paths:
               example:
                 message: delete course success
         "400":
-          description: ""
+          description: course_id 格式不合法。欄位驗證失敗回傳 JSON，請求解析失敗回傳 HTML。
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Message"
               example:
                 message: invalid course_id
+            text/html:
+              schema:
+                $ref: "#/components/schemas/HtmlError"
         "403":
           $ref: "#/components/responses/LoginRequired"
         "404":
           $ref: "#/components/responses/CourseNotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedEncoding"
         "500":
           $ref: "#/components/responses/ServerError"
   /course/new/:
     post:
       summary: 新增課程
-      description: 需要登入。以 JSON 傳入 `course_name`。
+      description: 需要登入。以 JSON 或平面表單傳入 `course_name`，課程擁有者取自目前 Session；成功時回傳供新增任務使用的 course_id。
       tags:
         - Course
       operationId: createCourse
@@ -127,14 +138,10 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required:
-                - course_name
-              properties:
-                course_name:
-                  allOf:
-                    - $ref: "#/components/schemas/NonBlankString"
-                  example: 資料結構
+              $ref: "#/components/schemas/CreateCourseInput"
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/CreateCourseInput"
       responses:
         "200":
           description: 課程新增成功。
@@ -142,6 +149,9 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                  - message
+                  - course_id
                 properties:
                   message:
                     type: string
@@ -149,14 +159,54 @@ paths:
                   course_id:
                     $ref: "#/components/schemas/ObjectId"
         "400":
-          description: ""
+          description: course_name 不是非空白字串。欄位驗證失敗回傳 JSON，請求解析失敗回傳 HTML。
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Message"
               example:
                 message: invalid course_name
+            text/html:
+              schema:
+                $ref: "#/components/schemas/HtmlError"
         "403":
           $ref: "#/components/responses/LoginRequired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedEncoding"
         "500":
           $ref: "#/components/responses/ServerError"
+
+components:
+  schemas:
+    UpdateCourseInput:
+      type: object
+      required:
+        - course_id
+        - course_name
+      properties:
+        course_id:
+          $ref: "#/components/schemas/ObjectId"
+        course_name:
+          description: 至少包含一個非空白字元，儲存前會移除前後空白。
+          allOf:
+            - $ref: "#/components/schemas/NonBlankString"
+          example: 進階資料結構
+    DeleteCourseInput:
+      type: object
+      required:
+        - course_id
+      properties:
+        course_id:
+          $ref: "#/components/schemas/ObjectId"
+    CreateCourseInput:
+      type: object
+      required:
+        - course_name
+      properties:
+        course_name:
+          description: 至少包含一個非空白字元，儲存前會移除前後空白。
+          allOf:
+            - $ref: "#/components/schemas/NonBlankString"
+          example: 資料結構

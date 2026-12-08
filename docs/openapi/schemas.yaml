@@ -1,7 +1,7 @@
 components:
   securitySchemes:
     cookieAuth:
-      description: 登入後由瀏覽器保存 `session` Cookie，後續同源請求會自動帶入。Cookie 有效期限為一天，正式環境須使用 HTTPS。
+      description: 登入後由瀏覽器保存 `session` Cookie，後續同源請求會自動帶入。Cookie 路徑為 /，有效期限為一天，設有 HttpOnly 與 SameSite=Lax；正式環境另設 Secure，須使用 HTTPS。註冊不會自動登入。
       type: apiKey
       in: cookie
       name: session
@@ -14,15 +14,42 @@ components:
         message:
           type: string
     ObjectId:
+      description: 24 個十六進位字元的識別碼，不接受前後空白。
       type: string
+      minLength: 24
+      maxLength: 24
       pattern: ^[a-fA-F0-9]{24}$
       example: 507f1f77bcf86cd799439011
     NonBlankString:
       description: 字串至少須包含一個非空白字元。
       type: string
       pattern: \S
+    PasswordInput:
+      description: 密碼至少須包含一個非空白字元，UTF-8 編碼長度不得超過 72 bytes；中文與 emoji 可能占多個 bytes，不能僅以字元數判斷。前後空白會保留並參與雜湊及比對。
+      type: string
+      format: password
+      minLength: 1
+      maxLength: 72
+      pattern: \S
+      writeOnly: true
+      example: example-password
+    TrimmedObjectIdInput:
+      description: 24 個十六進位字元的識別碼，驗證前會移除前後空白。
+      type: string
+      pattern: '^\s*[a-fA-F0-9]{24}\s*$'
+      example: 507f1f77bcf86cd799439011
+    DeadlineInput:
+      description: 截止時間。移除前後空白後，須使用 YYYY-MM-DDTHH:mm:ss 格式，可附加 1–3 位小數秒，並以大寫 Z 或 ±HH:mm 指定時區。日期須通過實際日曆及閏年檢查；小時為 00–23，分與秒為 00–59，不接受 24:00:00、閏秒或缺少時區的字串。允許過去的截止時間，儲存為 Date，回傳時以 UTC 字串表示。
+      type: string
+      pattern: '^\s*\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)\s*$'
+      example: 2026-12-14T23:59:00+08:00
+    TaskTypeInput:
+      description: 任務類型。homework 表示作業，test 表示考試；驗證前會移除前後空白，大小寫須一致。
+      type: string
+      pattern: '^\s*(?:homework|test)\s*$'
+      example: homework
     CountdownInput:
-      description: 倒數設定值。接受數字或字串；轉換為數字後，必須是 0 到 9007199254740991 之間的整數。
+      description: 倒數設定值。接受數字或非空白字串；以 Number 轉換後，必須是 0 到 9007199254740991 之間的安全整數，0 為有效值。數字字串可包含前後空白，儲存及回傳時為數值。
       oneOf:
         - type: integer
           minimum: 0
@@ -31,7 +58,9 @@ components:
           pattern: \S
       example: 3
     User:
+      description: 使用者公開資料，不包含 _id 或密碼雜湊。Session 對應的使用者不存在時為 null。
       type: object
+      nullable: true
       properties:
         name:
           type: string
@@ -81,24 +110,18 @@ components:
             - $ref: "#/components/schemas/NonBlankString"
           example: 資料結構作業一
         endTime:
-          description: 截止時間。須使用 YYYY-MM-DDTHH:mm:ss 格式，可附加 1–3 位小數秒，並以 Z 或 ±HH:mm 指定時區。日期與時間必須實際存在，前後空白會移除。
-          type: string
-          format: date-time
-          example: 2026-12-14T23:59:00+08:00
+          $ref: "#/components/schemas/DeadlineInput"
         course_id:
-          $ref: "#/components/schemas/ObjectId"
+          description: 必須是目前使用者自己的課程；驗證前會移除前後空白，儲存為 ObjectId。
+          allOf:
+            - $ref: "#/components/schemas/TrimmedObjectIdInput"
         description:
-          description: 任務說明，前後空白會保留。新增時可省略，預設為空字串；修改時可傳入空字串或 null 來清空內容。
+          description: 任務說明，前後空白會保留。新增時省略或傳入 JSON null 會儲存為空字串；修改時省略會保留原值，傳入空字串或 JSON null 則清空內容。表單請以空字串清空，文字 null 會當一般字串儲存。
           type: string
           nullable: true
           example: 完成第一章習題
         type:
-          description: 任務類型。homework 表示作業，test 表示考試。儲存前會移除前後空白。
-          type: string
-          enum:
-            - homework
-            - test
-          example: homework
+          $ref: "#/components/schemas/TaskTypeInput"
     Task:
       type: object
       properties:
@@ -108,6 +131,7 @@ components:
           type: string
           example: 資料結構作業一
         endTime:
+          description: 截止時間，以 UTC ISO 8601 字串回傳。
           type: string
           format: date-time
         course_id:
@@ -132,6 +156,9 @@ components:
           format: date-time
           nullable: true
           example: null
+    HtmlError:
+      description: 請求解析失敗時的 HTML 錯誤頁，不是 JSON 回應。
+      type: string
   responses:
     Success:
       description: 操作成功。
@@ -142,7 +169,7 @@ components:
           example:
             message: success
     LoginRequired:
-      description: ""
+      description: 尚未登入，無法操作此端點。
       content:
         application/json:
           schema:
@@ -150,7 +177,7 @@ components:
           example:
             message: please login first
     UserNotFound:
-      description: ""
+      description: 找不到對應的使用者。
       content:
         application/json:
           schema:
@@ -158,7 +185,7 @@ components:
           example:
             message: user not found
     CourseNotFound:
-      description: ""
+      description: 課程不存在或不屬於目前使用者。
       content:
         application/json:
           schema:
@@ -166,7 +193,7 @@ components:
           example:
             message: course not found
     TaskNotFound:
-      description: ""
+      description: 任務不存在或不屬於目前使用者。
       content:
         application/json:
           schema:
@@ -178,6 +205,25 @@ components:
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/Message"
+            allOf:
+              - $ref: "#/components/schemas/Message"
+              - type: object
+                properties:
+                  message:
+                    type: string
+                    enum:
+                      - ServerError
           example:
             message: ServerError
+    PayloadTooLarge:
+      description: 請求內容過大，或表單參數數量超過伺服器解析限制。回傳 HTML 錯誤頁。
+      content:
+        text/html:
+          schema:
+            $ref: "#/components/schemas/HtmlError"
+    UnsupportedEncoding:
+      description: 請求內容使用不支援的字元集或 Content-Encoding。回傳 HTML 錯誤頁。
+      content:
+        text/html:
+          schema:
+            $ref: "#/components/schemas/HtmlError"

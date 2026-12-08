@@ -11,11 +11,7 @@ const specification = swaggerJsdoc({
     info: {
       title: 'Deadline Radar API',
       version,
-      description: [
-        '提供帳號、課程、任務及使用者設定的 API。',
-        '使用方式：註冊帳號後，呼叫 `/login/` 登入。新增任務前，請先建立課程。',
-        '文件頁與 API 使用相同來源。登入後，瀏覽器會自動保存並傳送 `session` Cookie。',
-      ].join('\n\n'),
+      description: '提供帳號、課程、任務與個人設定功能。註冊後請先登入，再建立課程與任務；瀏覽器會自動攜帶登入 Cookie。',
     },
     servers: [{ url: '/', description: '目前網站' }],
     tags: [
