@@ -118,14 +118,15 @@ router.post('/login/', async (req, res) => {
         data[field] = field === 'password' ? value : value.trim();
     }
 
+    
+    const { email, password } = data;
+    
     // check if password over size
     if (Buffer.byteLength(password, 'utf8') > 72) {
         return res.status(400).json({
             message: 'password must not exceed 72 UTF-8 bytes'
         });
     }
-
-    const { email, password } = data;
 
     try {
         const users = client.db(mongo_db_name).collection('users');
