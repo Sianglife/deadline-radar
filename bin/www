@@ -7,7 +7,7 @@
 var app = require('../app');
 var debug = require('debug')('deadline-radar:server');
 var http = require('http');
-var { client } = require('../lib/db');
+var { client, mongo_db_name } = require('../lib/db');
 
 /**
  * Get port from environment and store in Express.
@@ -30,12 +30,16 @@ server.on('error', onError);
 server.on('listening', onListening);
 
 var shuttingDown = false;
-var connectionPromise = client.connect();
+var startupPromise = client.connect().then(() => {
+  return client.db(mongo_db_name)
+    .collection('users')
+    .createIndex({ email: 1 }, { unique: true });
+});
 
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
-connectionPromise.then(() => {
+startupPromise.then(() => {
   if (!shuttingDown) server.listen(port);
 }).catch((error) => {
   console.error('Failed to start server:', error);
@@ -71,7 +75,7 @@ async function shutdown(exitCode) {
     process.exitCode = 1;
   } finally {
     try {
-      await connectionPromise.catch(() => {});
+      await startupPromise.catch(() => {});
       await client.close();
     } catch (error) {
       console.error('Failed to close MongoDB client:', error);
