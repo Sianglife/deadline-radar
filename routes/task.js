@@ -2,6 +2,7 @@ var express = require('express');
 var router = express.Router();
 
 const auth = require('../lib/auth');
+const parseDeadline = require('../lib/deadline');
 const { ObjectId } = require('mongodb');
 const { mongo_db_name, client } = require('../lib/db');
 
@@ -56,8 +57,8 @@ router.post('/add', auth, async (req, res) => {
     data.course_id = new ObjectId(data.course_id);
 
     // validate endTime
-    const endTime = new Date(data.endTime);
-    if (Number.isNaN(endTime.getTime())) {
+    const endTime = parseDeadline(data.endTime);
+    if (endTime === null) {
         return res.status(400).json({
             message: 'invalid endTime',
         });
@@ -187,8 +188,8 @@ router.patch('/', auth, async (req, res) => {
 
     // validate endTime
     if (data.endTime !== undefined) {
-        const endTime = new Date(data.endTime);
-        if (Number.isNaN(endTime.getTime())) {
+        const endTime = parseDeadline(data.endTime);
+        if (endTime === null) {
             return res.status(400).json({
                 message: 'invalid endTime',
             });

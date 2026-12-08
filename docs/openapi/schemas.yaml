@@ -81,8 +81,9 @@ components:
             - $ref: "#/components/schemas/NonBlankString"
           example: 資料結構作業一
         endTime:
-          description: 截止時間。須為 JavaScript Date 可解析的字串，建議使用包含時區的 ISO 8601 格式。
+          description: 截止時間。須使用 YYYY-MM-DDTHH:mm:ss 格式，可附加 1–3 位小數秒，並以 Z 或 ±HH:mm 指定時區。日期與時間必須實際存在，前後空白會移除。
           type: string
+          format: date-time
           example: 2026-12-14T23:59:00+08:00
         course_id:
           $ref: "#/components/schemas/ObjectId"
@@ -173,12 +174,10 @@ components:
           example:
             message: task not found
     ServerError:
-      description: ""
+      description: 伺服器發生錯誤，詳細資訊只記錄於伺服器日誌。
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Message"
-          examples:
-            databaseError:
-              value:
-                message: "Server Error: Error: database unavailable"
+          example:
+            message: ServerError

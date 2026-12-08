@@ -172,15 +172,7 @@ paths:
               example:
                 message: logout success
         "500":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Message"
-              examples:
-                sessionStoreError:
-                  value:
-                    message: "logout failed: Error: session store unavailable"
+          $ref: "#/components/responses/ServerError"
   /user:
     get:
       summary: 查詢使用者資料
@@ -207,12 +199,4 @@ paths:
         "403":
           $ref: "#/components/responses/LoginRequired"
         "500":
-          description: ""
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Message"
-              examples:
-                databaseError:
-                  value:
-                    message: "Server Error Error: database unavailable"
+          $ref: "#/components/responses/ServerError"
