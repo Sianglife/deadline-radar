@@ -34,6 +34,12 @@ router.post('/signup/', async (req, res) => {
         data[field] = field === 'password' ? value : value.trim();
     }
 
+    // check if password over size
+    if (Buffer.byteLength(password, 'utf8') > 72) {
+        return res.status(400).json({
+            message: 'password must not exceed 72 UTF-8 bytes'
+        });
+    }
     
     const { email, password, name, preference } = data;
     
@@ -110,6 +116,13 @@ router.post('/login/', async (req, res) => {
         }
 
         data[field] = field === 'password' ? value : value.trim();
+    }
+
+    // check if password over size
+    if (Buffer.byteLength(password, 'utf8') > 72) {
+        return res.status(400).json({
+            message: 'password must not exceed 72 UTF-8 bytes'
+        });
     }
 
     const { email, password } = data;
