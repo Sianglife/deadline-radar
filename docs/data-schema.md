@@ -25,13 +25,16 @@ Deadline Radar 使用 MongoDB Atlas 作為雲端資料庫，後端透過 Node.js
 
 ### 1.2 資料庫配置
 
-目前使用兩個 Database，分別儲存業務資料及登入 Session。
+目前使用三個 Database，分別儲存業務資料、測試資料及登入 Session。
 
 | Database | Collection | 用途 |
 | --- | --- | --- |
 | `deadline_radar` | `users` | 使用者帳號及個人偏好設定 |
 | `deadline_radar` | `courses` | 使用者的課程資料 |
 | `deadline_radar` | `tasks` | 作業、考試及截止事項 |
+| `deadline_radar_test` | `users` | 測試使用者資料 |
+| `deadline_radar_test` | `courses` | 測試課程資料 |
+| `deadline_radar_test` | `tasks` | 測試任務資料 |
 | `session` | `sessions` | 使用者登入 Session |
 
 資料庫結構如下：
@@ -42,11 +45,19 @@ MongoDB Atlas
 │   ├── users
 │   ├── courses
 │   └── tasks
+├── deadline_radar_test
+│   ├── users
+│   ├── courses
+│   └── tasks
 └── session
     └── sessions
 ```
 
 其中 `sessions` 由 `connect-mongodb-session` 管理，不需手動建立或匯入範例資料。
+
+`deadline_radar_test` 為獨立的業務資料測試環境，使用與 `deadline_radar` 相同的 Collection 及欄位設計，避免測試資料影響既有資料。
+
+後續進行整合測試時，可透過環境變數 `MONGO_DB_NAME` 指定測試資料庫，並確認 Session 及 Email 寄送設定適當隔離。
 
 ### 1.3 環境變數
 
@@ -157,7 +168,7 @@ MongoDB Atlas
 - 任務所屬課程必須屬於同一位使用者。
 - 新增或變更任務所屬課程時，後端須驗證課程是否存在及其資料歸屬。
 - `type` 僅接受 `homework` 或 `test`。
-- `description` 為選填欄位，未提供或傳入 `null` 時儲存為空字串。
+- API 請求中的 `description` 為選填欄位，未提供或傳入 `null` 時儲存為空字串，資料庫中仍保留此欄位。
 - `endTime` 須為有效日期，並以 BSON Date 型別儲存。
 - 使用者僅能查詢、修改及刪除自己的任務。
 
@@ -336,11 +347,12 @@ data/
 └── tasks.json
 ```
 
-| 檔案 | 用途 |
-| --- | --- |
-| `users.json` | 使用者帳號及不同提醒設定 |
-| `courses.json` | 不同使用者的課程資料 |
-| `tasks.json` | 作業、考試及不同截止時間的任務 |
+| 檔案 | 資料筆數 | 用途 |
+| --- | ---: | --- |
+| `users.json` | 3 | 使用者帳號及不同提醒設定 |
+| `courses.json` | 9 | 不同使用者的課程資料 |
+| `tasks.json` | 18 | 作業、考試及不同截止時間的任務 |
+| 合計 | 30 | 完整範例資料集 |
 
 ### 6.2 資料格式
 
@@ -372,7 +384,7 @@ Date 格式：
 
 ### 6.3 測試情境
 
-範例資料預計涵蓋以下情境：
+範例資料涵蓋以下測試情境
 
 - 不同使用者及其資料隔離。
 - 不同使用者擁有相同名稱的課程。
@@ -395,6 +407,58 @@ Date 格式：
 - 固定日期的範例資料可能隨時間變成逾期任務，測試前可依需求調整截止時間。
 
 目前尚未建立自動化 Seed Script，後續可依開發及部署需求補充。
+
+### 6.5 測試帳號
+
+範例資料提供三組測試帳號，供後續登入、資料隔離及提醒功能測試使用。
+
+| Email | 提前提醒天數 | 課程數量 | 任務數量 |
+| --- | ---: | ---: | ---: |
+| `demo1@example.com` | 3 | 3 | 6 |
+| `demo2@example.com` | 7 | 3 | 6 |
+| `demo3@example.com` | 0 | 3 | 6 |
+
+統一測試密碼：`DemoRadar2026!`
+
+`users.json` 中的 `passwdHash` 已透過 bcrypt 進行雜湊處理。
+
+上述帳號及密碼皆為公開的合成測試資料，僅供開發環境使用，不得作為正式環境的登入帳號。
+
+測試期間應停用實際 Email 寄送功能，或使用獨立的郵件測試環境。
+
+### 6.6 資料匯入方式
+
+可透過 MongoDB Compass 將範例資料匯入 `deadline_radar_test`。
+
+1. 連線至 MongoDB Atlas。
+2. 選擇或建立 `deadline_radar_test` 資料庫。
+3. 確認已建立 `users`、`courses` 及 `tasks` Collections。
+4. 進入 `users`，透過 `ADD DATA` → `Import JSON or CSV file` 匯入 `data/users.json`。
+5. 依序將 `data/courses.json` 及 `data/tasks.json` 匯入對應的 Collections。
+6. 確認資料筆數、BSON 型別及 Collections 之間的參照關聯。
+
+預期匯入結果：
+
+| Collection | Documents |
+| --- | ---: |
+| `users` | 3 |
+| `courses` | 9 |
+| `tasks` | 18 |
+
+注意事項：
+
+- 匯入操作為新增資料，不會自動覆蓋既有文件。
+- 範例資料使用固定 ObjectId，重複匯入可能發生 Duplicate Key Error。
+- 不需手動匯入 `sessions`。
+- 不得任意刪除或覆蓋共用資料庫中的既有資料。
+
+後端整合測試時，可於測試環境的 `.env` 設定：
+
+```dotenv
+MONGO_DB_NAME=deadline_radar_test
+```
+
+執行整合測試前，須確認 Session 儲存及 Email 寄送設定，避免影響其他環境。
 
 ## 7. 資料安全與存取控制
 
