@@ -71,11 +71,18 @@ router.delete('/', auth, async (req, res) => {
             owner: req.session.userId,
         });
 
+        // validate course not found
         if (result.deletedCount === 0) {
             return res.status(404).json({
                 message: 'course not found'
             });
         }
+
+        // remove all tasks belong to deleting course
+        const tasks = client.db(mongo_db_name).collection('tasks');
+        await tasks.deleteMany({
+            course_id: new ObjectId(course_id)
+        });
 
         return res.json({
             message: 'delete course success'
