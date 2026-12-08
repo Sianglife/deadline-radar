@@ -8,6 +8,8 @@ npm run start
 
 跑在localhost:3000
 
+刪除課程與其所屬任務會使用 MongoDB 交易，需要支援交易的 replica set 或 sharded cluster；standalone 部署不支援。
+
 ## API 文件
 
 啟動後開啟 [Swagger UI](http://localhost:3000/docs/)，以 User、Course、Task、Preference 四組呈現全部 14 個端點。
@@ -27,4 +29,5 @@ npm run start
 + 由 LLM 檢查是否有可改善的程式流程，下列為已採納者
     + API Routes 中，輸入資料審核流程
     + 讓整個 Server 共用 MongoDB 的 client（額外人工查資料研究，LLM 負責修改 bin/www 部分）
+    + 避免更新、刪除等 DB 操作的時間差，造成資料重複或遺失對應的情況，LLM 建議修改透過 Transaction() 實作
 + Swagger Docs

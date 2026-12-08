@@ -2,6 +2,7 @@ var express = require('express');
 var router = express.Router();
 
 const auth = require('../lib/auth');
+const createError = require('http-errors');
 const { ObjectId } = require('mongodb');
 const { mongo_db_name, client } = require('../lib/db');
 
@@ -65,29 +66,39 @@ router.delete('/', auth, async (req, res) => {
     }
 
     try {
-        const courses = client.db(mongo_db_name).collection('courses');
-        const result = await courses.deleteOne({
-            _id: new ObjectId(course_id),
-            owner: req.session.userId,
+        const db = client.db(mongo_db_name);
+        const courseId = new ObjectId(course_id);
+        const owner = req.session.userId;
+
+        await client.withSession(async (session) => {
+            await session.withTransaction(async () => {
+                const result = await db.collection('courses').deleteOne({
+                    _id: courseId,
+                    owner: owner,
+                }, { session });
+
+                if (result.deletedCount === 0) {
+                    throw createError(404, 'course not found');
+                }
+
+                await db.collection('tasks').deleteMany({
+                    course_id: courseId,
+                    owner: owner,
+                }, { session });
+            });
         });
 
-        // validate course not found
-        if (result.deletedCount === 0) {
+        // Respond only after the transaction has committed.
+        return res.json({
+            message: 'delete course success'
+        });
+    } catch (err) {
+        if (err.status === 404) {
             return res.status(404).json({
                 message: 'course not found'
             });
         }
 
-        // remove all tasks belong to deleting course
-        const tasks = client.db(mongo_db_name).collection('tasks');
-        await tasks.deleteMany({
-            course_id: new ObjectId(course_id)
-        });
-
-        return res.json({
-            message: 'delete course success'
-        });
-    } catch (err) {
         return res.status(500).json({
             message: `Server Error: ${err}`
         });
