@@ -78,6 +78,12 @@ router.post('/signup/', async (req, res) => {
         });
 
     } catch (err) {
+        // Email conflict from mongoDB index
+        if (err.code === 11000) {
+            return res.status(400).json({
+                message: 'email already exists'
+            });
+        }
         return res.status(500).json({
             message: `Server Error: ${err}`
         });
