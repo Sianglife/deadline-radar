@@ -21,7 +21,17 @@ npm run start
 文件由 `swagger-jsdoc` 組合 `docs/openapi/*.yaml`，並透過 `swagger-ui-express` 顯示。新增或修改路由時，同步更新對應 YAML；共用資料結構與錯誤回應放在 `schemas.yaml`。
 文件路由不要求登入；Try it out 會實際讀寫 API 資料。正式環境的 Session Cookie 需要 HTTPS。
 
-執行 `npm run docs:check` 可驗證 OpenAPI 規格、路由覆蓋、文件頁面與靜態資源，以及使用隔離資料的登入／登出 Session 流程；檢查不會連線或修改實際 MongoDB。
+## 測試
+
+執行 `npm test` 可跑完整測試，涵蓋四組路由的正常流程、輸入驗證、未登入與跨帳號權限、密碼處理、截止時間、500 回應、刪課交易回滾及啟動流程。
+
+執行 `npm run docs:check` 可驗證 OpenAPI 規格、全部 14 個端點的文件覆蓋、文件頁面與靜態資源，以及實際 HTTP／Cookie 登入登出流程。
+
+預設測試使用隔離的記憶體資料庫替身與 Session MemoryStore，不讀取 `.env`，也不使用應用程式的 `MONGO_URI`。未設定 `TEST_MONGO_URI` 時，MongoDB 整合測試會標示為跳過。
+
+需要驗證真實唯一索引與交易回滾時，將 `TEST_MONGO_URI` 設為專用測試 replica set 或 sharded cluster 的連線字串，再執行 `npm run test:integration`。此測試會建立隨機命名的 `deadline_radar_test_*` 資料庫，結束後刪除該測試資料庫。
+
+`test/task.test.js` 有兩項會執行的已知失敗測試，以 TODO 標記追蹤「新增／移動任務與刪課併發」的問題；TODO 不代表該問題已修復。
 
 ## LLM Usage
 ### Backend
@@ -31,3 +41,4 @@ npm run start
     + 讓整個 Server 共用 MongoDB 的 client（額外人工查資料研究，LLM 負責修改 bin/www 部分）
     + 避免更新、刪除等 DB 操作的時間差，造成資料重複或遺失對應的情況，LLM 建議修改透過 Transaction() 實作
 + Swagger Docs
++ Test File

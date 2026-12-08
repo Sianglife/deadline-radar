@@ -13,16 +13,23 @@ function deferred() {
 
 const settle = () => new Promise(setImmediate);
 
-function startServer() {
+function startServer({ env = {}, httpCloseError, databaseCloseError } = {}) {
     const connection = deferred();
     const index = deferred();
-    const state = { indexCalls: 0, listenCalls: 0, closeCalls: 0, errors: [] };
+    const state = { indexCalls: 0, listenCalls: 0, closeCalls: 0, httpCloseCalls: 0, errors: [], exits: [], events: [] };
     const server = new EventEmitter();
     server.listening = false;
-    server.listen = () => { state.listenCalls++; server.listening = true; };
+    server.listen = port => { state.port = port; state.listenCalls++; server.listening = true; server.emit('listening'); };
+    server.address = () => typeof state.port === 'string' ? state.port : { port: state.port };
+    server.close = callback => {
+        state.httpCloseCalls++;
+        state.events.push('http-close');
+        server.listening = false;
+        callback(httpCloseError);
+    };
     const processStub = new EventEmitter();
-    processStub.env = {};
-    processStub.exit = () => assert.fail('shutdown should not time out');
+    processStub.env = env;
+    processStub.exit = code => state.exits.push(code);
     const client = {
         connect: () => connection.promise,
         db(name) {
@@ -41,7 +48,11 @@ function startServer() {
                 },
             };
         },
-        async close() { state.closeCalls++; },
+        async close() {
+            state.closeCalls++;
+            state.events.push('database-close');
+            if (databaseCloseError) throw databaseCloseError;
+        },
     };
     const modules = {
         '../app': { set() {} },
@@ -57,10 +68,10 @@ function startServer() {
         },
         process: processStub,
         console: { error: (...args) => state.errors.push(args) },
-        setTimeout: () => ({ unref() {} }),
-        clearTimeout() {},
+        setTimeout: callback => { state.timeout = callback; return { unref() {} }; },
+        clearTimeout() { state.timeout = null; },
     }, { filename });
-    return { connection, index, state, process: processStub };
+    return { connection, index, state, process: processStub, server };
 }
 
 test('server waits for both connection and email unique index before listening', async () => {
@@ -133,4 +144,78 @@ test('loading lib/db only constructs the shared client without starting database
     }, { filename });
     assert.ok(module.exports.client instanceof MongoClient);
     assert.equal(module.exports.mongo_db_name, 'test-database');
+});
+
+for (const [PORT, expected] of [[undefined, 3000], ['8080', 8080], ['0', 0], ['test-pipe', 'test-pipe']]) {
+    test(`startup normalizes the configured port ${PORT ?? '(default)'}`, async () => {
+        const h = startServer({ env: PORT === undefined ? {} : { PORT } });
+        h.connection.resolve();
+        h.index.resolve();
+        await settle();
+        assert.equal(h.state.port, expected);
+        assert.equal(h.state.errors.length, 0);
+    });
+}
+
+test('shutdown closes the HTTP server before the database and is idempotent across signals', async () => {
+    const h = startServer();
+    h.connection.resolve();
+    h.index.resolve();
+    await settle();
+    h.process.emit('SIGTERM');
+    h.process.emit('SIGINT');
+    await settle();
+    assert.deepEqual(h.state.events, ['http-close', 'database-close']);
+    assert.equal(h.state.httpCloseCalls, 1);
+    assert.equal(h.state.closeCalls, 1);
+    assert.equal(h.state.timeout, null);
+    assert.deepEqual(h.state.exits, []);
+});
+
+for (const failure of ['http', 'database']) {
+    test(`${failure} close failure is logged and marks shutdown as failed`, async () => {
+        const error = new Error(`${failure} close failure`);
+        const h = startServer(failure === 'http' ? { httpCloseError: error } : { databaseCloseError: error });
+        h.connection.resolve();
+        h.index.resolve();
+        await settle();
+        h.process.emit('SIGTERM');
+        await settle();
+        assert.equal(h.process.exitCode, 1);
+        assert.equal(h.state.closeCalls, 1);
+        assert.equal(h.state.errors[0][1], error);
+        assert.equal(h.state.timeout, null);
+    });
+}
+
+for (const error of [
+    { syscall: 'listen', code: 'EACCES' },
+    { syscall: 'listen', code: 'EADDRINUSE' },
+    { syscall: 'listen', code: 'UNKNOWN' },
+    { syscall: 'read', code: 'ECONNRESET' },
+]) {
+    test(`server error ${error.code} is handled without leaving the database open`, async () => {
+        const h = startServer();
+        h.connection.resolve();
+        h.index.resolve();
+        await settle();
+        h.server.emit('error', error);
+        await settle();
+        assert.equal(h.process.exitCode, 1);
+        assert.equal(h.state.closeCalls, 1);
+        assert.equal(h.state.errors.length, 1);
+    });
+}
+
+test('shutdown timeout forces exit while initialization is still pending', async () => {
+    const h = startServer();
+    h.process.emit('SIGTERM');
+    h.state.timeout();
+    assert.deepEqual(h.state.exits, [1]);
+    assert.deepEqual(h.state.errors, [['Shutdown timed out']]);
+    h.connection.resolve();
+    h.index.resolve();
+    await settle();
+    assert.equal(h.state.listenCalls, 0);
+    assert.equal(h.state.closeCalls, 1);
 });

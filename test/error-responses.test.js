@@ -156,22 +156,3 @@ test('shared handler preserves the existing 404 response without logging a serve
     assert.equal(path.basename(res.filename), '404.html');
     assert.equal(logs.length, 0);
 });
-
-test('OpenAPI validates and documents the same ServerError response for all 14 endpoints', async () => {
-    const docs = require('../docs');
-    let spec;
-    docs.stack.find(layer => layer.route?.path === '/openapi.json').route.stack[0].handle({}, {
-        json(value) { spec = value; },
-    });
-    const api = await require('@apidevtools/swagger-parser').validate(spec);
-    let count = 0;
-    for (const item of Object.values(api.paths)) {
-        for (const operation of Object.values(item)) {
-            const error = operation.responses?.['500'];
-            if (!error) continue;
-            assert.deepEqual(error.content['application/json'].example, { message: 'ServerError' });
-            count++;
-        }
-    }
-    assert.equal(count, 14);
-});
