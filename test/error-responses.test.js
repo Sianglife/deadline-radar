@@ -110,7 +110,7 @@ function loadErrorHandler(logs) {
     const app = load('app.js', {
         dotenv: { config() {} },
         'express-session': () => (_req, _res, next) => next(),
-        'connect-mongodb-session': () => class Store {},
+        './lib/session-store': { store: {} },
         './routes/task': router,
         './routes/user': router,
         './routes/preference': router,

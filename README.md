@@ -8,6 +8,8 @@ npm run start
 
 跑在localhost:3000
 
+啟動時會等待主要資料庫連線、email 唯一索引及 Session Store 的連線與 TTL 索引完成，任一初始化失敗就停止啟動。關閉時會先停止 HTTP 請求，再釋放主要資料庫與 Session Store 的兩個 client。
+
 刪除課程與其所屬任務會使用 MongoDB 交易，需要支援交易的 replica set 或 sharded cluster；standalone 部署不支援。
 
 ## API 文件

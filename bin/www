@@ -8,6 +8,7 @@ var app = require('../app');
 var debug = require('debug')('deadline-radar:server');
 var http = require('http');
 var { client, mongo_db_name } = require('../lib/db');
+var sessionStore = require('../lib/session-store');
 
 /**
  * Get port from environment and store in Express.
@@ -30,11 +31,13 @@ server.on('error', onError);
 server.on('listening', onListening);
 
 var shuttingDown = false;
-var startupPromise = client.connect().then(() => {
+var databaseReady = client.connect().then(() => {
   return client.db(mongo_db_name)
     .collection('users')
     .createIndex({ email: 1 }, { unique: true });
 });
+var startupTasks = [databaseReady, sessionStore.waitUntilReady()];
+var startupPromise = Promise.all(startupTasks);
 
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
@@ -47,7 +50,7 @@ startupPromise.then(() => {
 });
 
 /**
- * Drain HTTP requests before closing the shared MongoDB client.
+ * Drain HTTP requests before closing both MongoDB clients.
  */
 
 async function shutdown(exitCode) {
@@ -75,11 +78,20 @@ async function shutdown(exitCode) {
     process.exitCode = 1;
   } finally {
     try {
-      await startupPromise.catch(() => {});
-      await client.close();
-    } catch (error) {
-      console.error('Failed to close MongoDB client:', error);
-      process.exitCode = 1;
+      // Promise.all() rejects early; wait for both initializations to settle so
+      // neither connection can open after shutdown has already closed it.
+      await Promise.allSettled(startupTasks);
+      var closeTasks = [
+        { name: 'MongoDB client', close: () => client.close() },
+        { name: 'session store client', close: () => sessionStore.close() },
+      ];
+      var results = await Promise.allSettled(closeTasks.map(task => Promise.resolve().then(task.close)));
+      results.forEach((result, index) => {
+        if (result.status === 'rejected') {
+          console.error(`Failed to close ${closeTasks[index].name}:`, result.reason);
+          process.exitCode = 1;
+        }
+      });
     } finally {
       clearTimeout(timeout);
     }

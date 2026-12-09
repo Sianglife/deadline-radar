@@ -13,10 +13,12 @@ function deferred() {
 
 const settle = () => new Promise(setImmediate);
 
-function startServer({ env = {}, httpCloseError, databaseCloseError } = {}) {
+function startServer({ env = {}, httpCloseError, databaseCloseError, sessionCloseError, sessionPending = false } = {}) {
     const connection = deferred();
     const index = deferred();
-    const state = { indexCalls: 0, listenCalls: 0, closeCalls: 0, httpCloseCalls: 0, errors: [], exits: [], events: [] };
+    const sessionReady = deferred();
+    if (!sessionPending) sessionReady.resolve();
+    const state = { indexCalls: 0, listenCalls: 0, closeCalls: 0, sessionCloseCalls: 0, httpCloseCalls: 0, errors: [], exits: [], events: [] };
     const server = new EventEmitter();
     server.listening = false;
     server.listen = port => { state.port = port; state.listenCalls++; server.listening = true; server.emit('listening'); };
@@ -59,6 +61,14 @@ function startServer({ env = {}, httpCloseError, databaseCloseError } = {}) {
         debug: () => () => {},
         http: { createServer: () => server },
         '../lib/db': { client, mongo_db_name: 'test-database' },
+        '../lib/session-store': {
+            waitUntilReady: () => sessionReady.promise,
+            async close() {
+                state.sessionCloseCalls++;
+                state.events.push('session-close');
+                if (sessionCloseError) throw sessionCloseError;
+            },
+        },
     };
     const filename = path.resolve(__dirname, '../bin/www');
     vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
@@ -71,7 +81,7 @@ function startServer({ env = {}, httpCloseError, databaseCloseError } = {}) {
         setTimeout: callback => { state.timeout = callback; return { unref() {} }; },
         clearTimeout() { state.timeout = null; },
     }, { filename });
-    return { connection, index, state, process: processStub, server };
+    return { connection, index, sessionReady, state, process: processStub, server };
 }
 
 test('server waits for both connection and email unique index before listening', async () => {
@@ -165,17 +175,20 @@ test('shutdown closes the HTTP server before the database and is idempotent acro
     h.process.emit('SIGTERM');
     h.process.emit('SIGINT');
     await settle();
-    assert.deepEqual(h.state.events, ['http-close', 'database-close']);
+    assert.equal(h.state.events[0], 'http-close');
+    assert.deepEqual(h.state.events.slice(1).sort(), ['database-close', 'session-close']);
     assert.equal(h.state.httpCloseCalls, 1);
     assert.equal(h.state.closeCalls, 1);
+    assert.equal(h.state.sessionCloseCalls, 1);
     assert.equal(h.state.timeout, null);
     assert.deepEqual(h.state.exits, []);
 });
 
-for (const failure of ['http', 'database']) {
+for (const failure of ['http', 'database', 'session']) {
     test(`${failure} close failure is logged and marks shutdown as failed`, async () => {
         const error = new Error(`${failure} close failure`);
-        const h = startServer(failure === 'http' ? { httpCloseError: error } : { databaseCloseError: error });
+        const options = { http: 'httpCloseError', database: 'databaseCloseError', session: 'sessionCloseError' };
+        const h = startServer({ [options[failure]]: error });
         h.connection.resolve();
         h.index.resolve();
         await settle();
@@ -183,6 +196,7 @@ for (const failure of ['http', 'database']) {
         await settle();
         assert.equal(h.process.exitCode, 1);
         assert.equal(h.state.closeCalls, 1);
+        assert.equal(h.state.sessionCloseCalls, 1);
         assert.equal(h.state.errors[0][1], error);
         assert.equal(h.state.timeout, null);
     });
@@ -218,4 +232,83 @@ test('shutdown timeout forces exit while initialization is still pending', async
     await settle();
     assert.equal(h.state.listenCalls, 0);
     assert.equal(h.state.closeCalls, 1);
+});
+
+test('startup waits for Session Store initialization after the business database is ready', async () => {
+    const h = startServer({ sessionPending: true });
+    h.connection.resolve();
+    h.index.resolve();
+    await settle();
+    assert.equal(h.state.listenCalls, 0);
+    h.sessionReady.resolve();
+    await settle();
+    assert.equal(h.state.listenCalls, 1);
+});
+
+test('Session Store initialization failure prevents listening and closes both clients', async () => {
+    const h = startServer({ sessionPending: true });
+    h.connection.resolve();
+    h.index.resolve();
+    await settle();
+    const error = new Error('session database or TTL index initialization failed');
+    h.sessionReady.reject(error);
+    await settle();
+    assert.equal(h.state.listenCalls, 0);
+    assert.equal(h.process.exitCode, 1);
+    assert.equal(h.state.errors[0][1], error);
+    assert.equal(h.state.closeCalls, 1);
+    assert.equal(h.state.sessionCloseCalls, 1);
+    assert.equal(h.state.timeout, null);
+});
+
+for (const failure of ['database', 'session']) {
+    test(`${failure} initialization failure waits for the other initialization before closing clients`, async () => {
+        const h = startServer({ sessionPending: true });
+        const error = new Error(`${failure} initialization failed`);
+        if (failure === 'database') h.connection.reject(error);
+        else h.sessionReady.reject(error);
+        await settle();
+        assert.equal(h.state.listenCalls, 0);
+        assert.equal(h.state.closeCalls, 0);
+        assert.equal(h.state.sessionCloseCalls, 0);
+        assert.equal(h.process.exitCode, 1);
+        if (failure === 'database') h.sessionReady.resolve();
+        else { h.connection.resolve(); h.index.resolve(); }
+        await settle();
+        assert.equal(h.state.closeCalls, 1);
+        assert.equal(h.state.sessionCloseCalls, 1);
+        assert.equal(h.state.listenCalls, 0);
+    });
+}
+
+test('shutdown during Session Store initialization never starts HTTP and releases both clients afterward', async () => {
+    const h = startServer({ sessionPending: true });
+    h.connection.resolve();
+    h.index.resolve();
+    await settle();
+    h.process.emit('SIGTERM');
+    await settle();
+    assert.equal(h.state.closeCalls, 0);
+    assert.equal(h.state.sessionCloseCalls, 0);
+    h.sessionReady.resolve();
+    await settle();
+    assert.equal(h.state.listenCalls, 0);
+    assert.equal(h.state.closeCalls, 1);
+    assert.equal(h.state.sessionCloseCalls, 1);
+});
+
+test('both client close failures are recorded without skipping either close attempt', async () => {
+    const databaseError = new Error('database close failed');
+    const sessionError = new Error('session close failed');
+    const h = startServer({ databaseCloseError: databaseError, sessionCloseError: sessionError });
+    h.connection.resolve();
+    h.index.resolve();
+    await settle();
+    h.process.emit('SIGTERM');
+    await settle();
+    assert.equal(h.state.closeCalls, 1);
+    assert.equal(h.state.sessionCloseCalls, 1);
+    assert.deepEqual(h.state.errors.map(args => args[1]), [databaseError, sessionError]);
+    assert.equal(h.process.exitCode, 1);
+    assert.equal(h.state.timeout, null);
 });

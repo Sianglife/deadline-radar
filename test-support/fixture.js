@@ -150,7 +150,7 @@ function fixture(seed, env = {}, database) {
             dotenv: { config() {} },
             morgan: () => (_req, _res, next) => next(),
             'express-session': sessionError ? () => (_req, _res, next) => next(sessionError) : session,
-            'connect-mongodb-session': () => session.MemoryStore,
+            './lib/session-store': { store: new session.MemoryStore() },
             './routes/user': router('user'),
             './routes/course': router('course'),
             './routes/task': router('task'),

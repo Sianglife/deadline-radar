@@ -6,10 +6,11 @@ var logger = require('morgan');
 
 // session
 const session = require("express-session");
-const MongoStore = require("connect-mongodb-session")(session);
 
 // .env
 require('dotenv').config()
+
+const { store: sessionStore } = require('./lib/session-store');
 
 var taskRouter = require('./routes/task');
 var userRouter = require('./routes/user');
@@ -29,10 +30,7 @@ app.use(session({
   resave: false,
   saveUninitialized: false,
 
-  store: new MongoStore({
-    uri: process.env.MONGO_URI,
-    databaseName: 'session'
-  }),
+  store: sessionStore,
 
   cookie: {
     httpOnly: true,
