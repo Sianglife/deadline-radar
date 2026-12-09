@@ -500,43 +500,59 @@ MONGO_DB_NAME=deadline_radar_test
 
 ## 9. TronClass 匯入擴充（規劃中）
 
-為減少使用者手動輸入課程及截止事項的時間，系統預計研究 TronClass 資料匯入功能。
+為減少使用者手動輸入課程及截止事項的時間，
+系統規劃支援 TronClass 資料匯入功能。
 
-目前資料庫尚未建立 TronClass 專用欄位，以下為後續擴充方向。
+目前已完成技術可行性研究、概念驗證（PoC）及資料匯入設計，
+建議透過 Chrome Extension 取得使用者已登入的 TronClass 待辦資料。
 
-### 9.1 預計處理項目
+正式後端及資料庫串接尚未實作。
 
-- TronClass 課程與本機課程的對應。
-- TronClass 任務欄位與系統欄位的轉換。
-- 外部課程及任務識別碼的保存。
-- 重複匯入時的資料辨識及更新。
-- 截止時間及時區轉換。
-- 缺少截止時間或其他欄位的處理。
-- 不支援的任務類型處理。
-- 使用者資料歸屬及匯入權限驗證。
+### 9.1 設計原則
 
-### 9.2 候選擴充欄位
+- 沿用既有 `users`、`courses` 及 `tasks` Collections。
+- 不另外建立 TronClass 專用 Collection。
+- 保留既有 Email 與 ObjectId 資料關聯方式。
+- 透過外部識別碼建立課程與任務的對應關係。
+- 透過唯一索引及資料更新機制避免重複匯入。
+- 截止時間統一以 BSON Date 型別儲存。
+- 資料歸屬由後端依登入 Session 判斷。
+- 第一版僅支援 `homework` 類型的待辦事項。
 
-| Collection | 候選欄位 | 資料型別 | 用途 |
+### 9.2 預計擴充欄位
+
+| Collection | 欄位名稱 | 資料型別 | 用途 |
 | --- | --- | --- | --- |
 | `courses` | `source` | String | 課程資料來源 |
-| `courses` | `externalCourseId` | Number | 外部課程識別碼 |
+| `courses` | `externalCourseId` | String | 外部課程識別碼 |
 | `tasks` | `source` | String | 任務資料來源 |
-| `tasks` | `externalId` | Number | 外部任務識別碼 |
-| `tasks` | `syncedAt` | Date | 最後匯入或同步時間 |
+| `tasks` | `externalId` | String | 外部任務識別碼 |
+| `tasks` | `syncedAt` | Date | 最後成功匯入時間 |
 
-資料來源預計區分為：
+資料來源區分為：
 
 | 值 | 說明 |
 | --- | --- |
 | `manual` | 使用者手動新增 |
 | `tronclass` | 由 TronClass 匯入 |
 
-上述欄位及型別尚未定稿，須確認外部識別碼的唯一性、資料來源格式及匯入方式後，再與後端共同整合。
+TronClass 原始識別碼經驗證後統一轉換為 String 儲存，
+避免不同資料來源的識別碼型別不一致。
 
-TronClass 串接未完成前，系統仍以手動新增課程及任務作為基本操作方式。
+### 9.3 既有資料相容性
 
-詳細研究及欄位轉換規格另行記錄於：
+- 未設定 `source` 的既有資料視為 `manual`。
+- 手動建立的課程及任務不需要外部識別碼。
+- 手動建立的任務不需要 `syncedAt`。
+- 既有 Sample Data 不需立即進行資料遷移。
+- 匯入功能應維持既有 CRUD、行事曆及提醒功能的相容性。
+
+### 9.4 相關設計文件
+
+上述欄位為目前提出的設計規格，尚未實作於正式後端，
+須與團隊確認資料庫索引、API 契約及資料更新規則後進行整合。
+
+詳細技術研究及匯入規格請參考：
 
 - [TronClass Research](./tronclass-research.md)
 - [TronClass Mapping](./tronclass-mapping.md)
