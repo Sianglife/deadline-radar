@@ -1,0 +1,41 @@
+[
+  {
+    "_id": {
+      "$oid": "dec202600000000000000001"
+    },
+    "name": "測試使用者 A",
+    "email": "demo1@example.com",
+    "passwdHash": "$2b$10$5z5DcBn5P40QOhejGhUy4uhi.Kbkm70R0NKs9SkRhSc1FSqnFEe3S",
+    "preference": 3,
+    "createdAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec202600000000000000002"
+    },
+    "name": "測試使用者 B",
+    "email": "demo2@example.com",
+    "passwdHash": "$2b$10$.Wp2od0ZtaZjWJnDWE3Y8O6dqkfpqYUfy7dQmkeDFHWoG7d0vbYwO",
+    "preference": 7,
+    "createdAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec202600000000000000003"
+    },
+    "name": "測試使用者 C",
+    "email": "demo3@example.com",
+    "passwdHash": "$2b$10$oqdpd2q1JUq3uIx.cKgUqOSakxtEys9Zk8BfxMQB17xMMK04DsXGi",
+    "preference": 0,
+    "createdAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  }
+]
