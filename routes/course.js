@@ -9,7 +9,10 @@ const { mongo_db_name, client } = require('../lib/db');
 router.get('/', auth, async (req, res) => {
     try {
         const courses = client.db(mongo_db_name).collection('courses');
-        const courseData = await courses.find({ owner: req.session.userId }).toArray();
+        // The revision coordinates task writes and is not part of the public response.
+        const courseData = await courses.find({ owner: req.session.userId }, {
+            projection: { _taskRevision: 0 },
+        }).toArray();
 
         return res.json({
             message: 'success',
@@ -72,6 +75,8 @@ router.delete('/', auth, async (req, res) => {
         const courseId = new ObjectId(course_id);
         const owner = req.session.userId;
 
+        // Transactions require a replica set or sharded cluster. Deleting the parent
+        // first conflicts with task creation/moves before cleaning up their tasks.
         await client.withSession(async (session) => {
             await session.withTransaction(async () => {
                 const result = await db.collection('courses').deleteOne({

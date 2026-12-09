@@ -2,9 +2,31 @@ var express = require('express');
 var router = express.Router();
 
 const auth = require('../lib/auth');
+const createError = require('http-errors');
 const parseDeadline = require('../lib/deadline');
 const { ObjectId } = require('mongodb');
 const { mongo_db_name, client } = require('../lib/db');
+
+// Task creation/moves require a replica set or sharded cluster, not standalone MongoDB.
+// If course deletion commits first, retries reject the task write with 400;
+// otherwise deletion includes the task after this transaction commits.
+async function withCourseTaskWrite(courseId, owner, write) {
+    const db = client.db(mongo_db_name);
+    return client.withSession(session => session.withTransaction(async () => {
+        // Bump an internal revision to conflict with course deletion. A read alone
+        // can still see a stale course inside a transaction.
+        const course = await db.collection('courses').updateOne({
+            _id: courseId,
+            owner: owner,
+        }, { $inc: { _taskRevision: 1 } }, { session });
+
+        if (course.matchedCount === 0) {
+            throw createError(400, 'course_id not found');
+        }
+
+        return write(db.collection('tasks'), session);
+    }));
+}
 
 router.get('/', auth, async (req, res) => {
     try {
@@ -66,32 +88,21 @@ router.post('/add', auth, async (req, res) => {
     data.endTime = endTime;
 
     try {
-        // validate course ownership
-        const courses = client.db(mongo_db_name).collection('courses');
-        const courseData = await courses.findOne({
-            _id: data.course_id,
-            owner: owner,
-        });
-
-        if (!courseData) {
-            return res.status(400).json({
-                message: 'course_id not found'
-            });
-        }
-
-        const tasks = client.db(mongo_db_name).collection('tasks');
-        const result = await tasks.insertOne({
+        const result = await withCourseTaskWrite(data.course_id, owner, (tasks, session) => tasks.insertOne({
             ...data,
             owner: owner,
             createAt: new Date(),
             updateAt: null,
-        });
+        }, { session }));
 
         return res.json({
             message: 'add task success',
             task_id: result.insertedId,
         });
     } catch (err) {
+        if (err.status === 400) {
+            return res.status(400).json({ message: 'course_id not found' });
+        }
         console.error(err);
         return res.status(500).json({
             message: 'ServerError'
@@ -198,42 +209,37 @@ router.patch('/', auth, async (req, res) => {
     }
 
     try {
-        // validate course ownership
-        if (data.course_id !== undefined) {
-            const courses = client.db(mongo_db_name).collection('courses');
-            const courseData = await courses.findOne({
-                _id: data.course_id,
+        const updateTask = async (tasks, session) => {
+            const result = await tasks.updateOne({
+                _id: new ObjectId(task_id),
                 owner: req.session.userId,
-            });
+            }, {
+                $set: {
+                    ...data,
+                    updateAt: new Date(),
+                },
+            }, { session });
 
-            if (!courseData) {
-                return res.status(400).json({
-                    message: 'course_id not found'
-                });
+            if (result.matchedCount === 0) {
+                throw createError(404, 'task not found');
             }
-        }
+        };
 
-        const tasks = client.db(mongo_db_name).collection('tasks');
-        const result = await tasks.updateOne({
-            _id: new ObjectId(task_id),
-            owner: req.session.userId,
-        }, {
-            $set: {
-                ...data,
-                updateAt: new Date(),
-            },
-        });
-
-        if (result.matchedCount === 0) {
-            return res.status(404).json({
-                message: 'task not found'
-            });
+        if (data.course_id !== undefined) {
+            await withCourseTaskWrite(data.course_id, req.session.userId, updateTask);
+        } else {
+            await updateTask(client.db(mongo_db_name).collection('tasks'));
         }
 
         return res.json({
             message: 'update task success'
         });
     } catch (err) {
+        if (err.status === 400 || err.status === 404) {
+            return res.status(err.status).json({
+                message: err.status === 400 ? 'course_id not found' : 'task not found',
+            });
+        }
         console.error(err);
         return res.status(500).json({
             message: 'ServerError'

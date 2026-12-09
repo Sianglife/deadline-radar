@@ -54,13 +54,16 @@ function taskRoute() {
     const writes = [];
     let databaseCalls = 0;
     const client = {
+        withSession: callback => callback({ withTransaction: operation => operation() }),
         db() {
             databaseCalls++;
             return {
-                collection: () => ({
-                    findOne: async () => ({ name: 'Course' }),
+                collection: name => ({
                     async insertOne(data) { writes.push(data); return { insertedId: 'task-id' }; },
-                    async updateOne(_filter, update) { writes.push(update.$set); return { matchedCount: 1 }; },
+                    async updateOne(_filter, update) {
+                        if (name === 'tasks') writes.push(update.$set);
+                        return { matchedCount: 1 };
+                    },
                 }),
             };
         },

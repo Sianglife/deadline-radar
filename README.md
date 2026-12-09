@@ -10,8 +10,6 @@ npm run start
 
 啟動時會等待主要資料庫連線、email 唯一索引及 Session Store 的連線與 TTL 索引完成，任一初始化失敗就停止啟動。關閉時會先停止 HTTP 請求，再釋放主要資料庫與 Session Store 的兩個 client。
 
-刪除課程與其所屬任務會使用 MongoDB 交易，需要支援交易的 replica set 或 sharded cluster；standalone 部署不支援。
-
 ## API 文件
 
 啟動後開啟 [Swagger UI](http://localhost:3000/docs/)，以 User、Course、Task、Preference 四組呈現全部 14 個端點。
@@ -31,9 +29,7 @@ npm run start
 
 預設測試使用隔離的記憶體資料庫替身與 Session MemoryStore，不讀取 `.env`，也不使用應用程式的 `MONGO_URI`。未設定 `TEST_MONGO_URI` 時，MongoDB 整合測試會標示為跳過。
 
-需要驗證真實唯一索引與交易回滾時，將 `TEST_MONGO_URI` 設為專用測試 replica set 或 sharded cluster 的連線字串，再執行 `npm run test:integration`。此測試會建立隨機命名的 `deadline_radar_test_*` 資料庫，結束後刪除該測試資料庫。
-
-`test/task.test.js` 有兩項會執行的已知失敗測試，以 TODO 標記追蹤「新增／移動任務與刪課併發」的問題；TODO 不代表該問題已修復。
+執行 MongoDB 整合測試時，將 `TEST_MONGO_URI` 設為專用測試 replica set 或 sharded cluster 的連線字串，再執行 `npm run test:integration`。測試會建立隨機命名的 `deadline_radar_test_*` 資料庫，結束後刪除。
 
 ## LLM Usage
 ### Backend

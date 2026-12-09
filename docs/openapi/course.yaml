@@ -83,7 +83,7 @@ paths:
       description: |
         需要登入。以 JSON 或平面表單傳入自己的 `course_id`。會在同一交易內刪除課程及該課程下自己的任務，提交成功後才回傳 200；任一步驟失敗會回滾。此功能需要支援交易的 MongoDB replica set 或 sharded cluster。
 
-        課程不存在或不屬於目前使用者時回傳 404。此交易不涵蓋其他請求同時新增或移入的任務；目前請避免同一課程的這些操作與刪課併發執行。
+        課程不存在或不屬於目前使用者時回傳 404。同時新增或移入任務時，會透過目標課程的寫入與刪課協調：任務先提交則一併刪除；刪課先提交則新增／移入回傳 400 course_id not found。
       tags:
         - Course
       operationId: deleteCourse

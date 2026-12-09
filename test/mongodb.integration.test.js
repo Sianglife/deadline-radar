@@ -2,9 +2,9 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const test = require('node:test');
 const { MongoClient } = require('mongodb');
-const { alice, bob, fixture, ObjectId } = require('../test-support/fixture');
+const { alice, bob, fixture, barrier, ObjectId } = require('../test-support/fixture');
 
-test('MongoDB replica-set integration', { skip: !process.env.TEST_MONGO_URI, timeout: 30000 }, async t => {
+test('MongoDB replica-set integration', { skip: !process.env.TEST_MONGO_URI, timeout: 60000 }, async t => {
     // Deliberately do not load .env or use the application's MONGO_URI/database.
     const client = new MongoClient(process.env.TEST_MONGO_URI, { serverSelectionTimeoutMS: 5000, socketTimeoutMS: 10000 });
     const name = `deadline_radar_test_${randomUUID().replaceAll('-', '')}`;
@@ -25,6 +25,21 @@ test('MongoDB replica-set integration', { skip: !process.env.TEST_MONGO_URI, tim
     db = client.db(name);
     await db.collection('users').createIndex({ email: 1 }, { unique: true });
     const connection = { client, mongo_db_name: name };
+
+    function interceptedConnection(intercept) {
+        return { mongo_db_name: name, client: {
+            withSession: callback => client.withSession(callback),
+            db: dbName => ({ collection(collectionName) {
+                const collection = client.db(dbName).collection(collectionName);
+                return new Proxy(collection, { get(target, property) {
+                    const value = Reflect.get(target, property, target);
+                    return typeof value === 'function'
+                        ? (...args) => intercept(collectionName, property, () => value.apply(target, args))
+                        : value;
+                } });
+            } }),
+        } };
+    }
 
     await t.test('real transactions cascade course deletion and preserve another owner\'s data', async () => {
         const own = new ObjectId(), foreign = new ObjectId();
@@ -65,6 +80,89 @@ test('MongoDB replica-set integration', { skip: !process.env.TEST_MONGO_URI, tim
         assert.equal(retry.statusCode, 200);
         assert.equal(await db.collection('tasks').countDocuments({ course_id: own }), 0);
     });
+
+    for (const mode of ['add', 'move']) {
+        async function seedTaskWrite() {
+            const source = new ObjectId(), target = new ObjectId(), task = new ObjectId();
+            await db.collection('courses').insertMany([{ _id: source, owner: alice }, { _id: target, owner: alice }]);
+            await db.collection('tasks').insertOne({ _id: task, owner: alice, course_id: source });
+            const body = mode === 'add'
+                ? { course_id: String(target), title: 'Concurrent task', type: 'homework', endTime: '2026-12-31T12:00:00Z' }
+                : { task_id: String(task), course_id: String(target) };
+            return { source, target, task, body };
+        }
+        const operation = mode === 'add' ? 'insertOne' : 'updateOne';
+        const write = (h, body) => h.request('task', mode === 'add' ? 'post' : 'patch', mode === 'add' ? '/add' : '/', body);
+
+        await t.test(`real concurrent ${mode}: a task write already in progress is included in course deletion`, { timeout: 15000 }, async t => {
+            const { target, body } = await seedTaskWrite();
+            const gate = barrier();
+            t.after(gate.release);
+            let signalDeletion;
+            const deletionStarted = new Promise(resolve => { signalDeletion = resolve; });
+            const writer = fixture(undefined, {}, interceptedConnection(async (collection, method, execute) => {
+                if (collection === 'tasks' && method === operation) await gate.wait();
+                return execute();
+            }));
+            const deleter = fixture(undefined, {}, interceptedConnection((collection, method, execute) => {
+                if (collection === 'courses' && method === 'deleteOne') signalDeletion();
+                return execute();
+            }));
+            const writing = write(writer, body);
+            await gate.entered;
+            const deleting = deleter.request('course', 'delete', '/', { course_id: String(target) });
+            try { await deletionStarted; }
+            finally { gate.release(); }
+            const [written, deleted] = await Promise.all([writing, deleting]);
+            assert.equal(written.statusCode, 200);
+            assert.equal(deleted.statusCode, 200);
+            assert.equal(await db.collection('courses').countDocuments({ _id: target }), 0);
+            assert.equal(await db.collection('tasks').countDocuments({ course_id: target }), 0);
+            assert.deepEqual(writer.logs, []);
+            assert.deepEqual(deleter.logs, []);
+        });
+
+        await t.test(`real concurrent ${mode}: course deletion that wins rejects the task write`, { timeout: 15000 }, async t => {
+            const { source, target, task, body } = await seedTaskWrite();
+            const deletingGate = barrier(), writingGate = barrier();
+            t.after(() => { deletingGate.release(); writingGate.release(); });
+            let signalCourse;
+            const courseAttempted = new Promise(resolve => { signalCourse = resolve; });
+            const deleter = fixture(undefined, {}, interceptedConnection(async (collection, method, execute) => {
+                const result = await execute();
+                if (collection === 'tasks' && method === 'deleteMany') await deletingGate.wait();
+                return result;
+            }));
+            const writer = fixture(undefined, {}, interceptedConnection(async (collection, method, execute) => {
+                if (collection === 'courses' && method === 'findOne') {
+                    // Reproduce the old stale-read window before deletion commits.
+                    const result = await execute();
+                    signalCourse();
+                    return result;
+                }
+                if (collection === 'courses' && method === 'updateOne') signalCourse();
+                if (collection === 'tasks' && method === operation) await writingGate.wait();
+                return execute();
+            }));
+            const deleting = deleter.request('course', 'delete', '/', { course_id: String(target) });
+            await deletingGate.entered;
+            const writing = write(writer, body);
+            try { await courseAttempted; }
+            finally { deletingGate.release(); }
+            let deleted;
+            try { deleted = await deleting; }
+            finally { writingGate.release(); }
+            const written = await writing;
+            assert.equal(deleted.statusCode, 200);
+            assert.equal(written.statusCode, 400);
+            assert.deepEqual(written.body, { message: 'course_id not found' });
+            assert.equal(await db.collection('courses').countDocuments({ _id: target }), 0);
+            assert.equal(await db.collection('tasks').countDocuments({ course_id: target }), 0);
+            assert.ok((await db.collection('tasks').findOne({ _id: task })).course_id.equals(source));
+            assert.deepEqual(writer.logs, []);
+            assert.deepEqual(deleter.logs, []);
+        });
+    }
 
     await t.test('the real unique index rejects a concurrent duplicate signup', async () => {
         const h = fixture(undefined, {}, connection);

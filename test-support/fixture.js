@@ -67,6 +67,9 @@ function memoryDatabase(seed = {}) {
                             const row = target(options)[name].find(row => matches(row, query));
                             if (!row) return { matchedCount: 0, modifiedCount: 0 };
                             Object.assign(row, update.$set);
+                            for (const [field, increment] of Object.entries(update.$inc ?? {})) {
+                                row[field] = (row[field] ?? 0) + increment;
+                            }
                             return { matchedCount: 1, modifiedCount: 1 };
                         },
                         async deleteOne(query, options) {

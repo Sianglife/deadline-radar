@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { alice, bob, fixture, loggedIn, barrier, ObjectId } = require('../test-support/fixture');
+const { alice, bob, fixture, loggedIn, ObjectId } = require('../test-support/fixture');
 
 function seeded() {
     const own = new ObjectId(), target = new ObjectId(), foreign = new ObjectId();
@@ -139,22 +139,60 @@ test('task deletion removes only the owned task', async () => {
 });
 
 for (const mode of ['add', 'move']) {
-    test(`concurrent task ${mode} must not leave a reference to a deleted course`, {
-        todo: 'Known review item 2: task writes still need shared course transaction coordination',
-    }, async () => {
+    const operation = mode === 'add' ? 'insertOne' : 'updateOne';
+    const write = (h, target, ownTask) => mode === 'add'
+        ? h.request('task', 'post', '/add', fields(target))
+        : h.request('task', 'patch', '/', { task_id: String(ownTask), course_id: String(target) });
+
+    test(`course deletion removes a task whose ${mode} transaction already committed`, async () => {
         const { h, target, ownTask } = seeded();
-        const gate = barrier();
-        h.db.beforeNext('tasks', mode === 'add' ? 'insertOne' : 'updateOne', gate.wait);
-        const pending = mode === 'add'
-            ? h.request('task', 'post', '/add', fields(target))
-            : h.request('task', 'patch', '/', { task_id: String(ownTask), course_id: String(target) });
-        await gate.entered;
-        let deleted;
-        try { deleted = await h.request('course', 'delete', '/', { course_id: String(target) }); }
-        finally { gate.release(); }
+        assert.equal((await write(h, target, ownTask)).statusCode, 200);
+        const deleted = await h.request('course', 'delete', '/', { course_id: String(target) });
         assert.equal(deleted.statusCode, 200);
-        assert.equal((await pending).statusCode, 200);
+        assert.equal(h.db.rows('courses').some(course => course._id.equals(target)), false);
         const orphans = h.db.rows('tasks').filter(task => !h.db.rows('courses').some(course => course._id.equals(task.course_id)));
         assert.equal(orphans.length, 0, 'task references must remain valid');
     });
+
+    test(`task ${mode} rejects a course whose deletion already committed`, async () => {
+        const { h, target, ownTask } = seeded();
+        assert.equal((await h.request('course', 'delete', '/', { course_id: String(target) })).statusCode, 200);
+        const before = h.db.snapshot();
+        const res = await write(h, target, ownTask);
+        assert.equal(res.statusCode, 400);
+        assert.deepEqual(res.body, { message: 'course_id not found' });
+        assert.deepEqual(h.db.snapshot(), before);
+        assert.equal(h.logs.length, 0);
+    });
+
+    for (const [name, command] of [['tasks', operation], ['transaction', 'commit']]) {
+        test(`task ${mode} rolls back the course and task on ${name}.${command} failure`, async () => {
+            const { h, target, ownTask } = seeded();
+            const before = h.db.snapshot();
+            const error = new Error('private transactional task write failure');
+            h.db.failNext(name, command, error);
+            const res = await write(h, target, ownTask);
+            assert.equal(res.statusCode, 500);
+            assert.deepEqual(res.body, { message: 'ServerError' });
+            assert.deepEqual(h.logs, [[error]]);
+            assert.deepEqual(h.db.snapshot(), before);
+            assert.equal(h.db.stats.aborts, 1);
+            assert.equal(h.db.stats.ended, 1);
+            assert.equal((await write(h, target, ownTask)).statusCode, 200);
+            assert.equal(h.db.stats.commits, 1);
+            assert.equal(h.db.stats.ended, 2);
+        });
+    }
 }
+
+test('moving a missing or foreign task rolls back the course write', async () => {
+    const { h, target, foreignTask } = seeded();
+    const before = h.db.snapshot();
+    for (const task of [new ObjectId(), foreignTask]) {
+        const res = await h.request('task', 'patch', '/', { task_id: String(task), course_id: String(target) });
+        assert.equal(res.statusCode, 404);
+        assert.deepEqual(res.body, { message: 'task not found' });
+        assert.deepEqual(h.db.snapshot(), before);
+    }
+    assert.equal(h.logs.length, 0);
+});

@@ -24,8 +24,10 @@ test('course creation trims its name and uses the session owner and timestamps',
 
 test('course lists contain only the current owner, including empty lists', async () => {
     const { h, own, other } = seeded();
+    h.db.rows('courses')[0]._taskRevision = 3;
     const res = await h.request('course', 'get', '/');
     assert.deepEqual(res.body.courses.map(row => row._id), [String(own), String(other)]);
+    assert.ok(res.body.courses.every(row => !Object.hasOwn(row, '_taskRevision')));
     assert.deepEqual((await h.request('course', 'get', '/', undefined, loggedIn('missing@example.com'))).body.courses, []);
 });
 
