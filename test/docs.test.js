@@ -250,7 +250,7 @@ test('documented signup, login and logout flow uses a real session cookie and in
     assert.equal(user.status, 200);
     assert.equal(user.body.userData.email, alice);
     assert.equal(user.body.userData.passwdHash, undefined);
-    const logout = await client.request('/logout/');
+    const logout = await client.request('/logout/', { method: 'POST', headers: { Origin: 'http://localhost:3000' } });
     assert.equal(logout.status, 200);
     assert.match(logout.headers.get('set-cookie'), /^session=;/);
     assert.match(logout.headers.get('set-cookie'), /Expires=Thu, 01 Jan 1970/);

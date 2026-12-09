@@ -137,9 +137,9 @@ paths:
         "500":
           $ref: "#/components/responses/ServerError"
   /logout/:
-    get:
+    post:
       summary: 登出帳號
-      description: 不需傳入請求內容，可在已登入或未登入狀態下呼叫。成功時銷毀伺服器端 Session 並清除 Cookie，舊的 Session Cookie 隨即失效；目前使用 GET 方法。
+      description: 不需傳入請求內容，可在已登入或未登入狀態下呼叫。Origin 必須符合 APP_ORIGIN；僅在未提供 Origin 時，以 Referer 的來源補驗，來源不符、無效或缺少皆回傳 403。瀏覽器會自動提供來源標頭。開發環境的 APP_ORIGIN 預設為 http://localhost:3000，正式環境須明確設定。成功時銷毀伺服器端 Session 並清除 Cookie，舊的 Session Cookie 隨即失效。GET /logout/ 回傳 404。
       tags:
         - User
       operationId: logout
@@ -160,6 +160,24 @@ paths:
                 $ref: "#/components/schemas/Message"
               example:
                 message: logout success
+        "400":
+          description: 請求內容解析失敗，回傳 HTML 錯誤頁。
+          content:
+            text/html:
+              schema:
+                $ref: "#/components/schemas/HtmlError"
+        "403":
+          description: 請求來源不符合允許來源、來源無效或缺少，或伺服器未設定有效的 APP_ORIGIN；不會銷毀 Session。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: invalid request origin
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedEncoding"
         "500":
           $ref: "#/components/responses/ServerError"
   /user:

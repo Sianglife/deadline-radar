@@ -6,6 +6,12 @@ const bcrypt = require('bcrypt');
 
 const { mongo_db_name, client } = require('../lib/db');
 const auth = require('../lib/auth');
+const requireOrigin = require('../lib/request-origin');
+
+// Compare against configuration, not untrusted Host/forwarded headers.
+// Production must set APP_ORIGIN; local development defaults to localhost:3000.
+const logoutOrigin = requireOrigin(process.env.APP_ORIGIN ??
+    (process.env.NODE_ENV === 'production' ? undefined : 'http://localhost:3000'));
 
 // Fields: email, password, name, preference
 router.post('/signup/', async (req, res) => {
@@ -175,7 +181,7 @@ router.post('/login/', async (req, res) => {
     }
 });
 
-router.get('/logout/', (req, res) => {
+router.post('/logout/', logoutOrigin, (req, res) => {
     req.session.destroy((err) => {
         if (err) {
             console.error(err);

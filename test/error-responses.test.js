@@ -46,7 +46,7 @@ async function invoke(router, method, routePath, body, requestSession = session)
 const cases = [
     ['user', 'post', '/signup/', signupFields],
     ['user', 'post', '/login/', { email: signupFields.email, password: signupFields.password }],
-    ['user', 'get', '/logout/', {}],
+    ['user', 'post', '/logout/', {}],
     ['user', 'get', '/user', {}],
     ['task', 'get', '/', {}],
     ['task', 'post', '/add', taskFields],

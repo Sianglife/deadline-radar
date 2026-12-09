@@ -140,7 +140,8 @@ for (const NODE_ENV of ['development', 'production']) {
     test(`logout destroys the session and clears the matching cookie in ${NODE_ENV}`, async () => {
         const h = fixture(undefined, { NODE_ENV });
         let destroyed = 0;
-        const res = await h.request('user', 'get', '/logout/', undefined, { destroy(callback) { destroyed++; callback(); } });
+        const res = await h.request('user', 'post', '/logout/', undefined,
+            { destroy(callback) { destroyed++; callback(); } }, { Origin: 'http://localhost:3000' });
         assert.equal(destroyed, 1);
         assert.deepEqual(res.body, { message: 'logout success' });
         assert.deepEqual(res.cookie, { name: 'session', options: { path: '/', httpOnly: true, secure: NODE_ENV === 'production', sameSite: 'lax' } });

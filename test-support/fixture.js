@@ -135,7 +135,7 @@ function fixture(seed, env = {}, database) {
             module: { exports: {} },
             require: name => Object.hasOwn(mocks, name) ? mocks[name] : localRequire(name),
             console: { error: (...args) => logs.push(args) },
-            process: { env: { SESSION_SECRET: 'isolated-test-secret', ...env } },
+            process: { env: { SESSION_SECRET: 'isolated-test-secret', APP_ORIGIN: 'http://localhost:3000', ...env } },
             Buffer,
             __dirname: path.dirname(filename),
         };
@@ -160,7 +160,7 @@ function fixture(seed, env = {}, database) {
             './routes/preference': router('preference'),
         });
     }
-    async function request(name, method, routePath, body, requestSession = loggedIn(alice)) {
+    async function request(name, method, routePath, body, requestSession = loggedIn(alice), headers = {}) {
         const route = router(name).stack.find(layer => layer.route?.path === routePath && layer.route.methods[method]);
         assert.ok(route, `${name} ${method} ${routePath} exists`);
         const res = {
@@ -171,7 +171,10 @@ function fixture(seed, env = {}, database) {
         };
         for (const layer of route.route.stack) {
             let next = false;
-            await layer.handle({ body, session: requestSession }, res, () => { next = true; });
+            await layer.handle({
+                body, session: requestSession,
+                headers: Object.fromEntries(Object.entries(headers).map(([key, value]) => [key.toLowerCase(), value])),
+            }, res, () => { next = true; });
             if (!next) break;
         }
         return res;
