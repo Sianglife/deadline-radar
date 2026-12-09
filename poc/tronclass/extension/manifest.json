@@ -1,0 +1,16 @@
+
+{
+    "manifest_version": 3,
+    "name": "Deadline Radar - TronClass PoC",
+    "version": "0.2.0",
+    "permissions": [
+        "activeTab",
+        "scripting"
+    ],
+    "host_permissions": [
+        "http://localhost:5500/*"
+    ],
+    "action": {
+        "default_popup": "popup.html"
+    }
+}
