@@ -2,15 +2,17 @@
 
 ## 1. 資料庫概述
 
-Deadline Radar 使用 MongoDB Atlas 作為雲端資料庫，後端透過 Node.js 原生 MongoDB Driver 進行資料存取。
+Deadline Radar 的後端設計使用 MongoDB Atlas 作為雲端資料庫，透過 Node.js 原生 MongoDB Driver 進行資料存取。
 
 資料庫主要負責儲存使用者帳號、個人提醒設定、課程及截止事項，並透過使用者身分驗證與資料關聯，管理不同使用者的學業資料。
 
-> 最後更新：2026/12/07
+> 最後更新：2026/12/09
 >
-> 參考版本：`feat/backend`（commit `0f93014`）
+> 設計參考版本：[`feat/backend`（commit `bcfb5da`）](https://github.com/Sianglife/deadline-radar/tree/bcfb5da0dca60c6f44f3580bd618fbdc31190509)
 >
-> 本文件依據目前後端程式碼及 MongoDB Compass 中的實際資料整理，後續將依專案開發進度更新。
+> 實作進度基準：[`main`（commit `9b03675`）](https://github.com/Sianglife/deadline-radar/tree/9b036756cf958eaf4ee67c6ac5d35355eed35d48)
+>
+> 本文件依據上述 backend 版本及 MongoDB Compass 中的實際資料整理，描述後端設計與範例資料規格，不代表相關功能已合入 `main`。`main` 目前仍為 Express 初始骨架，尚未整合業務資料庫、註冊、課程及任務 API；實作進度以 `main` 為準，詳見第 8 節。後續合入時須同步更新本文件的版本與狀態。
 
 ### 1.1 使用技術
 
@@ -59,6 +61,8 @@ MongoDB Atlas
 
 後續進行整合測試時，可透過環境變數 `MONGO_DB_NAME` 指定測試資料庫，並確認 Session 及 Email 寄送設定適當隔離。
 
+backend 的刪課流程使用 MongoDB transaction，環境須為支援交易的 replica set 或 sharded cluster，standalone MongoDB 不支援此流程。目前團隊使用的 MongoDB Atlas 部署環境可滿足此要求，本機獨立測試環境也須使用相容配置。
+
 ### 1.3 環境變數
 
 | 變數名稱 | 用途 |
@@ -73,7 +77,7 @@ MongoDB Atlas
 
 目前使用原生 MongoDB Driver，尚未採用 Mongoose Models 或 MongoDB Collection Schema Validation。
 
-以下欄位規格依據目前後端路由的資料驗證及寫入邏輯整理，並非由 MongoDB 強制執行的 Schema。
+以下欄位規格依據後端的資料驗證及寫入邏輯整理，並非由 MongoDB 強制執行的 Schema。
 
 ### 2.1 users
 
@@ -99,11 +103,13 @@ MongoDB Atlas
 - `name` 與 `email` 不可為空字串。
 - 註冊時須提供密碼及提醒設定。
 - 密碼經 bcrypt 雜湊後儲存於 `passwdHash`，不得儲存明文密碼。
-- 註冊時會檢查 Email 是否已存在。
+- 註冊時須檢查 Email 是否已存在；server 啟動時建立唯一索引的 backend 設計要求見下方備註。
 - `preference` 須為非負安全整數。
 - 依團隊功能規劃，`preference` 的單位為天。
 - 使用者可修改名稱及提醒設定。
 - 使用者註冊後不提供 Email 修改功能，以維持資料歸屬的一致性。
+
+> 設計備註：server 啟動時須在業務資料庫建立 `users.email` 唯一索引，成功後才開始接收請求，避免只靠程式查重而產生併發重複註冊。註冊流程須將重複 Email 或資料庫重複鍵錯誤（`11000`）轉為 HTTP 400，訊息為 `email already exists`。
 
 ### 2.2 courses
 
@@ -129,6 +135,7 @@ MongoDB Atlas
 - 使用者僅能查詢及管理自己建立的課程。
 - 不同使用者可以建立相同名稱的課程。
 - 課程與任務透過課程的 `_id` 建立關聯。
+- 刪除自己的課程時，會一起刪除該課程及同一使用者的關聯任務，全部完成後才回傳成功；若交易失敗，則取消這次刪除，保留原本資料。
 
 ### 2.3 tasks
 
@@ -168,8 +175,9 @@ MongoDB Atlas
 - 任務所屬課程必須屬於同一位使用者。
 - 新增或變更任務所屬課程時，後端須驗證課程是否存在及其資料歸屬。
 - `type` 僅接受 `homework` 或 `test`。
-- API 請求中的 `description` 為選填欄位，未提供或傳入 `null` 時儲存為空字串，資料庫中仍保留此欄位。
-- `endTime` 須為有效日期，並以 BSON Date 型別儲存。
+- 新增任務時，`description` 為選填欄位，未提供或傳入 `null` 時儲存為空字串，資料庫中仍保留此欄位。
+- 修改任務時，省略 `description` 代表保留原值；傳入 `null` 或空字串代表清空為空字串。
+- API 的 `endTime` 須符合第 4.2 節的日期輸入驗證規則，通過後以 BSON Date 型別儲存。
 - 使用者僅能查詢、修改及刪除自己的任務。
 
 ### 2.4 sessions
@@ -205,6 +213,8 @@ Session 文件結構及生命週期由相關套件與應用程式設定管理，
 - 一門課程可以包含多筆任務。
 - 每筆課程及任務僅屬於一位使用者。
 - 每筆任務須對應至一門課程。
+
+每筆任務都須對應至存在且屬於同一使用者的課程。刪除課程時，須一併刪除同一使用者的關聯任務，不得留下隸屬於已刪除或不存在課程的任務。
 
 ### 3.2 資料關聯圖
 
@@ -266,6 +276,8 @@ courses._id
 
 後端應確保 Email 的唯一性，避免不同帳號共用相同的資料歸屬。
 
+唯一索引與註冊錯誤處理方式見第 2.1 節。
+
 ## 4. 日期與時間處理
 
 ### 4.1 日期儲存
@@ -287,9 +299,16 @@ MongoDB 的 BSON Date 以 UTC 時間為基準儲存，前端顯示時再轉換�
 
 ### 4.2 API 日期格式
 
-目前後端接收可解析的日期時間字串，並轉換為 Date 型別後寫入 MongoDB。
+依 backend API 的日期輸入驗證機制，新增或修改任務時，傳入的 `endTime` 字串須符合以下必要條件：
 
-建議前後端統一使用包含時區資訊的 ISO 8601 格式，避免因執行環境的時區不同而產生截止時間誤差。
+- 日期與時間須使用 `YYYY-MM-DDTHH:mm:ss`，不可省略秒數。
+- 須以 `Z` 或 `±HH:mm` 明確指定時區，避免依執行環境的預設時區解讀。
+- 小數秒可省略；若提供，僅接受一至三位。
+- 須為有效日曆日期及時間，例如不可使用 2 月 30 日。
+
+有效範例：`2026-12-14T23:59:00+08:00`、`2026-12-14T15:59:00.000Z`。僅有日期、缺少秒數或未指定時區的字串，即使 JavaScript 可解析，也不符合此 API 契約，須回傳 HTTP 400。
+
+驗證通過後轉換為 Date 型別寫入 MongoDB，API 回傳時以 UTC 日期字串表示。第 6 節 sample JSON 中的 `{ "$date": "..." }` 是 MongoDB Extended JSON 匯入格式，不是 API 請求的 `endTime` 格式。
 
 ### 4.3 時間戳記
 
@@ -326,8 +345,9 @@ MongoDB 的 BSON Date 以 UTC 時間為基準儲存，前端顯示時再轉換�
 | 新增課程 | `course_name` | `courses.name` | 儲存課程名稱 |
 | 新增任務 | `title` | `tasks.title` | 儲存任務名稱 |
 | 新增任務 | `course_id` | `tasks.course_id` | String 轉換為 ObjectId |
-| 新增任務 | `endTime` | `tasks.endTime` | String 轉換為 Date |
-| 新增任務 | `description` | `tasks.description` | 缺值時使用空字串 |
+| 新增／修改任務 | `endTime` | `tasks.endTime` | 依第 4.2 節驗證含秒數與明確時區的字串，再轉換為 Date；修改時省略則保留原值 |
+| 新增任務 | `description` | `tasks.description` | 省略或傳入 `null` 時使用空字串 |
+| 修改任務 | `description` | `tasks.description` | 省略則保留原值；`null` 或空字串則清空 |
 | 新增任務 | `type` | `tasks.type` | 驗證任務類型 |
 
 `owner` 由後端依登入 Session 取得，不應直接信任前端傳入的使用者識別資訊。
@@ -378,7 +398,7 @@ Date 格式：
 }
 ```
 
-上述格式可供 MongoDB Compass 匯入使用。
+上述格式可供 MongoDB Compass 匯入使用，不可直接當作 API 請求的日期或課程識別碼欄位；API 接收的字串格式與轉換方式見第 4.2 節及第 5 節。
 
 若後續透過 Node.js Seed Script 讀取資料，須使用支援 Extended JSON 的解析方式，或將相關欄位轉換為正確的 ObjectId 與 Date 型別。
 
@@ -458,11 +478,11 @@ Date 格式：
 MONGO_DB_NAME=deadline_radar_test
 ```
 
-執行整合測試前，須確認 Session 儲存及 Email 寄送設定，避免影響其他環境。
+執行整合測試前，須確認 Session 儲存及 Email 寄送設定，避免影響其他環境。資料庫也須符合第 1.2 節的交易支援要求，僅設定 `MONGO_DB_NAME` 不會讓 standalone MongoDB 支援刪課交易。
 
 ## 7. 資料安全與存取控制
 
-### 7.1 目前實作
+### 7.1 存取控制設計
 
 - 使用 bcrypt 雜湊使用者密碼。
 - 透過 Session 管理使用者登入狀態。
@@ -484,19 +504,19 @@ MONGO_DB_NAME=deadline_radar_test
 
 ## 8. 待確認及改善事項
 
-以下項目依目前後端程式碼及 Code Review 結果整理，尚未視為已完成的功能。
+以下整理待確認的設計要求與後續改善事項。
 
-| 項目 | 目前狀態 | 改善建議 |
+| 項目 | 目前狀態 | 設計要求／後續建議 |
 | --- | --- | --- |
-| Email 唯一性 | 註冊時透過程式查重 | 建立 `users.email` Unique Index，並處理重複註冊錯誤 |
-| 課程刪除 | 刪除課程時尚未處理關聯任務 | 限制刪除仍有任務的課程，或一併處理關聯任務 |
+| Email 唯一性 | 尚未實作註冊及 Email 唯一索引 | server 啟動時建立 `users.email` Unique Index，註冊先查重並處理重複鍵錯誤；須驗證唯一索引及重複註冊處理 |
+| 課程刪除 | 尚未實作課程刪除 API | 刪除課程及同一使用者的關聯任務須一起完成；若交易失敗，則取消這次刪除，保留原本資料，不得只完成部分刪除 |
 | 任務完成狀態 | 尚未實作 | 評估是否新增完成狀態，避免已完成任務持續收到提醒 |
-| 時間戳記命名 | `createdAt`、`createAt` 命名不一致 | 後續視需求統一命名 |
-| Collection 驗證 | 目前由後端程式驗證 | 視需求評估 MongoDB Schema Validation |
-| Email 提醒 | 尚未完成 | 確認掃描條件、寄送時間及重複寄送處理方式 |
+| 時間戳記命名 | 尚未整合相關資料欄位 | 保留 `createdAt`、`createAt` 不同命名；後續若統一，須同步修改程式及範例資料 |
+| Collection 驗證 | 尚未整合業務資料驗證 | 採用程式輸入驗證；後續視需求評估 MongoDB Schema Validation |
+| Email 提醒 | 尚未實作 | 確認掃描條件、寄送時間及重複寄送處理方式 |
 | Seed Script | 尚未實作 | 評估新增自動化資料初始化程式 |
 
-其中 Email 唯一性及課程刪除規則會直接影響資料完整性，應優先確認。
+其中 Email 唯一性及課程刪除規則會直接影響資料完整性，驗收時須確認 Email 不重複，以及課程與任務的關聯保持一致。
 
 ## 9. TronClass 匯入擴充（規劃中）
 
