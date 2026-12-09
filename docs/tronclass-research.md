@@ -8,6 +8,9 @@
 
 讓使用者將海大 TronClass 的作業及截止時間匯入 Deadline Radar，減少手動建立待辦的成本，並沿用既有行事曆及 Email 提醒功能。本研究比較直接 API 請求、第三方登入套件、手動 JSON 匯入及瀏覽器擴充功能，優先避免平台接觸學校帳密。
 
+> 本文件主要記錄 TronClass 匯入的技術研究、實驗結果及方案評估。  
+> 正式資料欄位映射、資料庫調整、匯入 API 及更新規則，請參考 [TronClass Data Mapping](tronclass-mapping.md)。  
+
 ## 2. API 與登入機制
 
 海大 TronClass 使用校方 CAS（Central Authentication Service）登入，登入頁位於 `https://tccas.ntou.edu.tw/cas/login`。實測可在正常登入後取得以下端點的 JSON：
