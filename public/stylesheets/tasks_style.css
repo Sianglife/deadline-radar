@@ -1,0 +1,207 @@
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background-color: #F4F5F9;
+    color: #333333;
+}
+
+/* 上方標題 */
+.navbar {
+    padding: 20px 40px;
+    background-color: #354B75;
+    color: white;
+}
+
+.navbar h1 {
+    margin: 0;
+}
+
+/* 導覽列 */
+nav {
+    display: flex;
+    align-items: center;
+    gap: 30px;
+    padding: 15px 40px;
+    background-color: #E3E9F3;
+}
+
+nav a {
+    color: #354B75;
+    text-decoration: none;
+    font-weight: bold;
+}
+
+nav button {
+    margin-left: auto;
+    padding: 8px 18px;
+    border: none;
+    border-radius: 6px;
+    background-color: #354B75;
+    color: white;
+    cursor: pointer;
+}
+
+/* 任務管理區域 */
+.tasks-container {
+    width: 90%;
+    max-width: 1000px;
+    margin: 40px auto;
+    padding: 25px;
+}
+
+.tasks-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 25px;
+}
+
+.tasks-header h2 {
+    color: #354B75;
+    margin-bottom: 10px;
+}
+
+.tasks-header p {
+    color: #777777;
+}
+
+#addTaskBtn {
+    padding: 12px 20px;
+    border: none;
+    border-radius: 6px;
+    background-color: #354B75;
+    color: white;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+#addTaskBtn:hover {
+    background-color: #263958;
+}
+
+#taskList {
+    min-height: 300px;
+    padding: 20px;
+    background-color: #E3E9F3;
+    border: 1px solid #CDD6E5;
+    border-radius: 12px;
+}
+
+.task-form {
+    display: none;
+    margin-top: 20px;
+    padding: 25px;
+    background-color: white;
+    border: 1px solid #CDD6E5;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(53, 75, 117, 0.08);
+}
+
+.task-form h3 {
+    color: #354B75;
+    margin-top: 0;
+    margin-bottom: 20px;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 18px;
+}
+
+.form-group label {
+    color: #354B75;
+    font-weight: bold;
+}
+
+.form-group input, .form-group select {
+    padding: 10px;
+    border: 1px solid #CDD6E5;
+    border-radius: 6px;
+    font-size: 15px;
+}
+
+.form-group textarea {
+    padding: 10px;
+    border: 1px solid #CDD6E5;
+    border-radius: 6px;
+    font-size: 15px;
+    font-family: Arial, sans-serif;
+    resize: vertical;
+}
+
+.form-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.form-buttons button {
+    padding: 10px 20px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 15px;
+}
+
+#cancelTaskBtn {
+    background-color: #E3E9F3;
+    color: #354B75;
+}
+
+#saveTaskBtn {
+    background-color: #354B75;
+    color: white;
+}
+
+.task-item {
+    padding: 20px;
+    margin-bottom: 15px;
+    background-color: white;
+    border: 1px solid #CDD6E5;
+    border-radius: 10px;
+}
+
+.task-item h3 {
+    margin-top: 0;
+    color: #354B75;
+}
+
+.task-item p {
+    color: #555555;
+    margin: 8px 0;
+}
+
+.deleteTaskButton {
+    margin-top: 10px;
+    padding: 8px 15px;
+    border: none;
+    border-radius: 6px;
+    background-color: #D96C6C;
+    color: white;
+    cursor: pointer;
+}
+
+.deleteTaskButton:hover {
+    background-color: #BE5050;
+}
+
+.task-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.task-type {
+    padding: 5px 12px;
+    border-radius: 20px;
+    background-color: #E8EEF8;
+    color: #354B75;
+    font-size: 14px;
+}

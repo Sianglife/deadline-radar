@@ -1,0 +1,158 @@
+
+body {
+    margin: 0;
+    background-color: #F4F6FA;
+    color: #354B75;
+    font-family: Arial, sans-serif;
+}
+
+/* 頁面標題 */
+.navbar {
+    background-color: #354B75;
+    color: white;
+    padding: 20px 40px;
+}
+
+.navbar h1 {
+    margin: 0;
+}
+
+/* 導覽列 */
+nav {
+    display: flex;
+    align-items: center;
+    gap: 25px;
+    padding: 15px 40px;
+    background-color: white;
+}
+
+nav a {
+    color: #354B75;
+    text-decoration: none;
+}
+
+nav button {
+    margin-left: auto;
+}
+
+/* 設定頁面 */
+.settings-container {
+    max-width: 900px;
+    margin: 40px auto;
+    padding: 0 20px;
+}
+
+/* 設定區塊 */
+.settings-section {
+    background-color: white;
+    padding: 25px;
+    margin-top: 25px;
+    border-radius: 12px;
+    border: 1px solid #CDD6E5;
+}
+
+/* 輸入欄位 */
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+.form-group input {
+    padding: 10px;
+    border: 1px solid #CDD6E5;
+    border-radius: 6px;
+    font-size: 15px;
+}
+
+/* 儲存設定按鈕 */
+#saveProfileButton {
+    padding: 10px 20px;
+    background-color: #354B75;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+#saveProfileButton:hover {
+    background-color: #263957;
+}
+
+/* 新增課程區域 */
+.course-add {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.course-add input {
+    flex: 1;
+    padding: 10px;
+    border: 1px solid #CDD6E5;
+    border-radius: 6px;
+    font-size: 15px;
+}
+
+#addCourseButton {
+    padding: 10px 18px;
+    background-color: #354B75;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+#addCourseButton:hover {
+    background-color: #263957;
+}
+
+/* 課程列表 */
+.course-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 15px;
+    margin-bottom: 12px;
+    background-color: #F4F6FA;
+    border: 1px solid #CDD6E5;
+    border-radius: 8px;
+}
+
+.course-item span {
+    font-size: 16px;
+    color: #354B75;
+}
+
+/* 課程操作按鈕 */
+.course-item button {
+    padding: 7px 12px;
+    margin-left: 8px;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.editCourseButton {
+    background-color: #DCE6F5;
+    color: #354B75;
+}
+
+.deleteCourseButton {
+    background-color: #D96C6C;
+    color: white;
+}
+
+/* 手機版 RWD */
+@media (max-width: 600px) {
+    .settings-container {
+        width: 90%;
+        padding: 0;
+        margin: 20px auto;
+    }
+
+    .settings-section {
+        padding: 18px;
+    }
+}

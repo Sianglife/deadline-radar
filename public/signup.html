@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign Up</title>
+    <link rel="stylesheet" href="stylesheets/style.css">
+</head>
+<body>
+    <main class="login-container">
+        <h1>註冊帳號</h1>
+        <p>立即加入我們，開始更方便的學習之旅</p>
+
+        <form id="signupForm">
+            <div class="form-group">
+                <label for="name">暱稱</label>
+                <input type="text" id="name" name="name" placeholder="請輸入暱稱" required>
+            </div>
+            <div class="form-group">
+                <label for="email">Email</label>
+                <input type="email" id="email" name="email" placeholder="請輸入有效電子郵件信箱" required>
+            </div>
+            <div class="form-group">
+                <label for="password">密碼</label>
+                <input type="password" id="password" name="password" placeholder="請輸入密碼" required>
+            </div>
+            <div class="form-group">
+                <label for="reminderDays">設定提醒天數</label>
+                <input type="number" id="reminderDays" name="reminderDays" min="0" placeholder="請輸入提醒天數(數字)" required>
+            </div>
+            <button type="submit">註冊</button>
+        </form>
+    </main>
+    <script src="javascripts/signup.js"></script>
+</body>
+</html>
