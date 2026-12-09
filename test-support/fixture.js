@@ -145,12 +145,12 @@ function fixture(seed, env = {}, database) {
         }));
         return routers.get(name);
     }
-    function app({ sessionError } = {}) {
+    function app({ sessionError, sessionStore = new session.MemoryStore() } = {}) {
         return load('app.js', {
             dotenv: { config() {} },
             morgan: () => (_req, _res, next) => next(),
             'express-session': sessionError ? () => (_req, _res, next) => next(sessionError) : session,
-            './lib/session-store': { store: new session.MemoryStore() },
+            './lib/session-store': { store: sessionStore },
             './routes/user': router('user'),
             './routes/course': router('course'),
             './routes/task': router('task'),

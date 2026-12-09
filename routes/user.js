@@ -147,6 +147,18 @@ router.post('/login/', async (req, res) => {
             // Issue Session
             req.session.userId = userData.email;
             req.session.isLogin = true;
+            try {
+                await new Promise((resolve, reject) => {
+                    req.session.save(err => {
+                        if (err) return reject(err);
+                        resolve();
+                    });
+                });
+            } catch (err) {
+                // Do not issue a cookie or implicitly save a failed login.
+                req.session = null;
+                throw err;
+            }
             return res.json({
                 message: 'success'
             })

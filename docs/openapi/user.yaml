@@ -64,7 +64,7 @@ paths:
   /login/:
     post:
       summary: 登入帳號
-      description: 以 JSON 或平面表單傳入 `email` 與 `password`。請在未登入狀態下呼叫；成功後以 Session Cookie 識別使用者。
+      description: 以 JSON 或平面表單傳入 `email` 與 `password`。請在未登入狀態下呼叫；Session 儲存完成後才回覆成功並以 Cookie 識別使用者。儲存失敗回傳 500 ServerError。
       tags:
         - User
       operationId: login

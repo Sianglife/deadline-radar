@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const bcrypt = require('bcrypt');
+const session = require('express-session');
 const { alice, fixture, httpClient } = require('../test-support/fixture');
 
 test('unknown paths return the custom 404 page without exposing a stack trace', async t => {
@@ -33,6 +35,40 @@ test('session middleware failures reach the shared sanitized 500 response', asyn
     assert.deepEqual(res.body, { message: 'ServerError' });
     assert.deepEqual(h.logs, [[error]]);
     assert.equal(h.db.stats.calls, 0);
+});
+
+test('failed login session persistence returns ServerError without a cookie and allows a later retry', async t => {
+    const identity = { email: alice, password: 'example-password' };
+    const passwdHash = await bcrypt.hash(identity.password, 4);
+    const h = fixture({ users: [{ email: alice, passwdHash }] });
+    const store = new session.MemoryStore();
+    const error = new Error('private session storage failure');
+    const originalSet = store.set;
+    let writes = 0;
+    t.mock.method(store, 'set', function (id, value, callback) {
+        writes++;
+        if (writes === 1) return setImmediate(() => callback(error));
+        return originalSet.call(this, id, value, callback);
+    });
+    const client = await httpClient(t, h.app({ sessionStore: store }));
+
+    const failed = await client.request('/login/', { method: 'POST', body: identity });
+    assert.equal(failed.status, 500);
+    assert.deepEqual(failed.body, { message: 'ServerError' });
+    assert.equal(failed.headers.get('set-cookie'), null);
+    assert.deepEqual(h.logs, [[error]]);
+    assert.equal(writes, 1, 'the response must not retry saving the failed login');
+    assert.equal((await client.request('/user')).status, 403);
+
+    const retry = await client.request('/login/', { method: 'POST', body: identity });
+    assert.equal(retry.status, 200);
+    assert.deepEqual(retry.body, { message: 'success' });
+    assert.ok(retry.headers.get('set-cookie'));
+    const user = await client.request('/user');
+    assert.equal(user.status, 200);
+    assert.equal(user.body.userData.email, alice);
+    assert.equal(writes, 2);
+    assert.deepEqual(h.logs, [[error]]);
 });
 
 test('HTTP requests can create, update, list and delete a course and its tasks using the login cookie', async t => {

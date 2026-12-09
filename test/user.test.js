@@ -113,9 +113,15 @@ test('login handles unknown users, incorrect passwords and successful authentica
     const anonymous = {};
     assert.equal((await h.request('user', 'post', '/login/', { email: alice, password: 'padded password' }, anonymous)).statusCode, 403);
     assert.deepEqual(anonymous, {});
+    let saved = false;
+    anonymous.save = callback => setImmediate(() => {
+        saved = true;
+        callback();
+    });
     const res = await h.request('user', 'post', '/login/', { email: ` ${alice} `, password: ' padded password ' }, anonymous);
     assert.equal(res.statusCode, 200);
-    assert.deepEqual(anonymous, loggedIn(alice));
+    assert.equal(saved, true, 'login must wait for the session save callback');
+    assert.deepEqual(anonymous, { ...loggedIn(alice), save: anonymous.save });
 });
 
 test('user lookup selects the session owner and excludes password hashes and internal fields', async () => {
