@@ -2,17 +2,19 @@
 
 ## 1. 資料庫概述
 
-Deadline Radar 的後端設計使用 MongoDB Atlas 作為雲端資料庫，透過 Node.js 原生 MongoDB Driver 進行資料存取。
+Deadline Radar 的後端使用 MongoDB Atlas 作為雲端資料庫，透過 Node.js 原生 MongoDB Driver 進行資料存取。
 
 資料庫主要負責儲存使用者帳號、個人提醒設定、課程及截止事項，並透過使用者身分驗證與資料關聯，管理不同使用者的學業資料。
 
-> 最後更新：2026/12/09
+> 最後更新：2026/12/10
 >
-> 設計參考版本：[`feat/backend`（commit `bcfb5da`）](https://github.com/Sianglife/deadline-radar/tree/bcfb5da0dca60c6f44f3580bd618fbdc31190509)
+> 後端實作參考版本：[`feat/backend`（commit `17a9b72`）](https://github.com/Sianglife/deadline-radar/tree/17a9b72)
 >
-> 實作進度基準：[`main`（commit `9b03675`）](https://github.com/Sianglife/deadline-radar/tree/9b036756cf958eaf4ee67c6ac5d35355eed35d48)
+> 主分支進度基準：[`main`（commit `13e5f8a`）](https://github.com/Sianglife/deadline-radar/tree/13e5f8a)
 >
-> 本文件依據上述 backend 版本及 MongoDB Compass 中的實際資料整理，描述後端設計與範例資料規格，不代表相關功能已合入 `main`。`main` 目前仍為 Express 初始骨架，尚未整合業務資料庫、註冊、課程及任務 API；實作進度以 `main` 為準，詳見第 8 節。後續合入時須同步更新本文件的版本與狀態。
+> 本文件依據既有資料庫設計、MongoDB Compass 範例資料及上述版本的 Code Review 結果整理。基本後端 API、Email 唯一索引及課程與任務的交易機制已於 backend 分支實作，但截至上述基準尚未合入 `main`。`main` 已包含 TronClass 研究、匯入設計及 PoC，正式匯入 API 尚未實作。
+>
+> 除非另有說明，本文的「已實作」指 backend 參考版本已有對應程式碼，不代表已合入主分支或通過部署驗收。實作進度與待確認事項詳見第 8 節。
 
 ### 1.1 使用技術
 
@@ -41,7 +43,7 @@ Deadline Radar 的後端設計使用 MongoDB Atlas 作為雲端資料庫，透�
 
 資料庫結構如下：
 
-```
+```text
 MongoDB Atlas
 ├── deadline_radar
 │   ├── users
@@ -59,9 +61,17 @@ MongoDB Atlas
 
 `deadline_radar_test` 為獨立的業務資料測試環境，使用與 `deadline_radar` 相同的 Collection 及欄位設計，避免測試資料影響既有資料。
 
-後續進行整合測試時，可透過環境變數 `MONGO_DB_NAME` 指定測試資料庫，並確認 Session 及 Email 寄送設定適當隔離。
+後續進行整合測試時，可透過環境變數 `MONGO_DB_NAME` 指定測試資料庫，並確認 Session 及 Email 寄送設定適當隔離。僅切換業務資料庫名稱不代表 Session 已隔離。
 
-backend 的刪課流程使用 MongoDB transaction，環境須為支援交易的 replica set 或 sharded cluster，standalone MongoDB 不支援此流程。目前團隊使用的 MongoDB Atlas 部署環境可滿足此要求，本機獨立測試環境也須使用相容配置。
+backend 目前於以下操作使用 MongoDB Transaction：
+
+- 刪除課程及其關聯任務。
+- 新增任務。
+- 修改任務所屬課程。
+
+新增任務及變更任務所屬課程時，後端在交易內更新目標課程的 `_taskRevision`，使任務寫入與刪課交易能透過寫入衝突機制協調，避免併發操作造成孤立任務。
+
+環境須為支援交易的 replica set 或 sharded cluster，standalone MongoDB 不支援上述流程。MongoDB Atlas 可提供相容架構，本機測試環境亦須使用相容配置；實際部署及交易結果仍待整合測試確認。
 
 ### 1.3 環境變數
 
@@ -70,14 +80,19 @@ backend 的刪課流程使用 MongoDB transaction，環境須為支援交易的 
 | `MONGO_URI` | MongoDB 連線字串 |
 | `MONGO_DB_NAME` | 業務資料庫名稱 |
 | `SESSION_SECRET` | Session 簽章使用的密鑰 |
+| `APP_ORIGIN` | 合法網站 Origin，供請求來源驗證使用 |
+| `NODE_ENV` | 執行環境設定，影響 Session Cookie 等行為 |
+| `PORT` | HTTP Server 監聽連接埠，部署時由平台提供或設定 |
 
-環境變數設定範例存放於 `.env.sample`，實際設定則存放於本機 `.env`，不得將真實憑證提交至 GitHub。
+環境變數設定範例存放於 `.env.sample`，實際設定則存放於本機 `.env` 或部署平台的環境變數設定，不得將真實憑證提交至 GitHub。
+
+正式部署時，`APP_ORIGIN` 須與網站實際 Origin 一致，不包含額外 URL 路徑。部署於 Render 等反向代理環境時，須確認 HTTPS、Express `trust proxy` 與 Session Cookie 設定相容。目前可信代理設定及登入 Cookie 行為仍待改善與驗證。
 
 ## 2. Collections 與欄位定義
 
 目前使用原生 MongoDB Driver，尚未採用 Mongoose Models 或 MongoDB Collection Schema Validation。
 
-以下欄位規格依據後端的資料驗證及寫入邏輯整理，並非由 MongoDB 強制執行的 Schema。
+以下欄位規格依據後端的資料驗證及寫入邏輯整理，並非由 MongoDB 強制執行的完整 Schema；唯一索引則由資料庫執行約束。
 
 ### 2.1 users
 
@@ -87,6 +102,7 @@ backend 的刪課流程使用 MongoDB transaction，環境須為支援交易的 
 
 - `routes/user.js`
 - `routes/preference.js`
+- `bin/www`
 
 | 欄位名稱 | 資料型別 | 說明 | 預設值 |
 | --- | --- | --- | --- |
@@ -103,13 +119,17 @@ backend 的刪課流程使用 MongoDB transaction，環境須為支援交易的 
 - `name` 與 `email` 不可為空字串。
 - 註冊時須提供密碼及提醒設定。
 - 密碼經 bcrypt 雜湊後儲存於 `passwdHash`，不得儲存明文密碼。
-- 註冊時須檢查 Email 是否已存在；server 啟動時建立唯一索引的 backend 設計要求見下方備註。
+- 註冊及登入時，密碼的 UTF-8 編碼長度不得超過 72 bytes。
+- 註冊時檢查 Email 是否已存在，並透過唯一索引防止相同 Email 字串重複建立。
+- 目前 Email 會移除前後空白，但尚未統一大小寫或完整驗證 Email 格式。
 - `preference` 須為非負安全整數。
 - 依團隊功能規劃，`preference` 的單位為天。
 - 使用者可修改名稱及提醒設定。
 - 使用者註冊後不提供 Email 修改功能，以維持資料歸屬的一致性。
 
-> 設計備註：server 啟動時須在業務資料庫建立 `users.email` 唯一索引，成功後才開始接收請求，避免只靠程式查重而產生併發重複註冊。註冊流程須將重複 Email 或資料庫重複鍵錯誤（`11000`）轉為 HTTP 400，訊息為 `email already exists`。
+> 實作備註：backend 於 Server 啟動時建立 `users.email` 唯一索引，成功後才開始接收請求。註冊流程將重複 Email 或資料庫重複鍵錯誤（`11000`）轉為 HTTP 400，訊息為 `email already exists`。
+>
+> 此機制已於 backend 分支實作，併發註冊仍待實際整合測試。Email 格式及大小寫正規化政策尚待確認；若調整，須同步考量登入查詢、唯一索引及 `owner` 資料關聯。
 
 ### 2.2 courses
 
@@ -118,6 +138,7 @@ backend 的刪課流程使用 MongoDB transaction，環境須為支援交易的 
 相關程式：
 
 - `routes/course.js`
+- `routes/task.js`
 
 | 欄位名稱 | 資料型別 | 說明 | 預設值 |
 | --- | --- | --- | --- |
@@ -126,6 +147,7 @@ backend 的刪課流程使用 MongoDB transaction，環境須為支援交易的 
 | `owner` | String | 所屬使用者的 Email | 由 Session 取得 |
 | `createAt` | Date | 課程建立時間 | 建立時的時間 |
 | `updateAt` | Date / Null | 最後更新時間 | `null` |
+| `_taskRevision` | Number | 協調課程刪除與任務寫入交易的內部欄位 | 初始可省略 |
 
 #### 資料限制
 
@@ -135,7 +157,11 @@ backend 的刪課流程使用 MongoDB transaction，環境須為支援交易的 
 - 使用者僅能查詢及管理自己建立的課程。
 - 不同使用者可以建立相同名稱的課程。
 - 課程與任務透過課程的 `_id` 建立關聯。
-- 刪除自己的課程時，會一起刪除該課程及同一使用者的關聯任務，全部完成後才回傳成功；若交易失敗，則取消這次刪除，保留原本資料。
+- 刪除自己的課程時，在同一交易內刪除該課程及同一使用者的關聯任務，提交後才回傳成功；交易失敗則回滾。
+- `_taskRevision` 為後端內部交易控制欄位，不是任務數量，也不屬於使用者可編輯的課程資料。
+- 新增任務或變更任務所屬課程時，後端於交易內更新目標課程的 `_taskRevision`。
+- `_taskRevision` 不透過一般課程 API 回傳至前端。
+- 既有課程文件及 Sample Data 可省略 `_taskRevision`，無須為此遷移資料。
 
 ### 2.3 tasks
 
@@ -144,6 +170,7 @@ backend 的刪課流程使用 MongoDB transaction，環境須為支援交易的 
 相關程式：
 
 - `routes/task.js`
+- `lib/deadline.js`
 
 | 欄位名稱 | 資料型別 | 說明 | 預設值 |
 | --- | --- | --- | --- |
@@ -174,6 +201,7 @@ backend 的刪課流程使用 MongoDB transaction，環境須為支援交易的 
 - `course_id` 對應 `courses._id`。
 - 任務所屬課程必須屬於同一位使用者。
 - 新增或變更任務所屬課程時，後端須驗證課程是否存在及其資料歸屬。
+- 新增任務及變更任務所屬課程時，課程驗證、目標課程 `_taskRevision` 更新及任務寫入於同一交易完成；交易失敗不得保留部分寫入結果。
 - `type` 僅接受 `homework` 或 `test`。
 - 新增任務時，`description` 為選填欄位，未提供或傳入 `null` 時儲存為空字串，資料庫中仍保留此欄位。
 - 修改任務時，省略 `description` 代表保留原值；傳入 `null` 或空字串代表清空為空字串。
@@ -188,13 +216,25 @@ backend 的刪課流程使用 MongoDB transaction，環境須為支援交易的 
 
 - `app.js`
 - `lib/auth.js`
+- `lib/session-store.js`
+- `lib/request-origin.js`
 - `routes/user.js`
+- `bin/www`
 
 登入成功後，後端將使用者的 Email 儲存於 `req.session.userId`，並記錄登入狀態。
 
 後續課程及任務操作皆透過 Session 確認使用者身分及資料歸屬。
 
 Session 文件結構及生命週期由相關套件與應用程式設定管理，不列入業務資料的範例資料集。
+
+#### Session 生命週期
+
+- Server 等待業務資料庫及 Session Store 初始化完成後才開始接收 HTTP 請求。
+- 登入成功回應前等待 Session 儲存完成。
+- 登出使用 POST API 並驗證請求來源，銷毀伺服器端 Session 後清除對應 Cookie。
+- Server 關閉時停止接收新的 HTTP 請求，並關閉業務資料庫及 Session Store 連線。
+
+上述機制已於 backend 分支實作，實際部署 Cookie 行為及關閉流程仍待驗收。登入後重新產生 Session ID 及失效帳號的 Session 處理仍待改善。
 
 ## 3. 資料關聯（Data Relationships）
 
@@ -214,7 +254,7 @@ Session 文件結構及生命週期由相關套件與應用程式設定管理，
 - 每筆課程及任務僅屬於一位使用者。
 - 每筆任務須對應至一門課程。
 
-每筆任務都須對應至存在且屬於同一使用者的課程。刪除課程時，須一併刪除同一使用者的關聯任務，不得留下隸屬於已刪除或不存在課程的任務。
+每筆任務都須對應至存在且屬於同一使用者的課程。刪除課程時，須一併刪除同一使用者的關聯任務，不得留下隸屬於已刪除或不存在課程的任務。交易協調機制見第 1.2 節。
 
 ### 3.2 資料關聯圖
 
@@ -227,7 +267,7 @@ erDiagram
     USERS {
         ObjectId _id PK
         String name
-        String email
+        String email UK
         String passwdHash
         Number preference
         Date createdAt
@@ -240,6 +280,7 @@ erDiagram
         String owner FK
         Date createAt
         Date updateAt
+        Number _taskRevision
     }
 
     TASKS {
@@ -257,13 +298,13 @@ erDiagram
 
 MongoDB 不會自動強制執行關聯式資料庫的外鍵約束，因此資料歸屬及參照完整性須由後端程式負責驗證。
 
-圖中的 FK 表示邏輯上的參照欄位，而非 MongoDB 原生的外鍵約束。
+圖中的 PK 表示主要識別碼，UK 表示唯一索引欄位，FK 表示邏輯上的參照欄位，而非 MongoDB 原生的外鍵約束。`_taskRevision` 為內部交易控制欄位，不改變原有資料關聯。
 
 ### 3.3 使用者資料歸屬
 
 目前使用 Email 作為課程及任務的資料歸屬識別方式。
 
-```
+```text
 users.email
     ├── courses.owner
     └── tasks.owner
@@ -274,9 +315,7 @@ courses._id
 
 由於 Email 作為資料關聯的識別依據，系統不提供使用者修改 Email 的功能，以避免既有課程及任務的歸屬失效。
 
-後端應確保 Email 的唯一性，避免不同帳號共用相同的資料歸屬。
-
-唯一索引與註冊錯誤處理方式見第 2.1 節。
+後端應確保 Email 的唯一性，避免不同帳號共用相同的資料歸屬。唯一索引與註冊錯誤處理方式見第 2.1 節。
 
 ## 4. 日期與時間處理
 
@@ -310,6 +349,8 @@ MongoDB 的 BSON Date 以 UTC 時間為基準儲存，前端顯示時再轉換�
 
 驗證通過後轉換為 Date 型別寫入 MongoDB，API 回傳時以 UTC 日期字串表示。第 6 節 sample JSON 中的 `{ "$date": "..." }` 是 MongoDB Extended JSON 匯入格式，不是 API 請求的 `endTime` 格式。
 
+前端使用 `datetime-local` 時，須先依選定的顯示時區轉換成符合上述契約的字串，不可直接傳送未指定時區的欄位值。
+
 ### 4.3 時間戳記
 
 目前各 Collection 使用的時間戳記欄位如下：
@@ -341,18 +382,27 @@ MongoDB 的 BSON Date 以 UTC 時間為基準儲存，前端顯示時再轉換�
 | 使用者註冊 | `name` | `users.name` | 儲存使用者名稱 |
 | 使用者註冊 | `email` | `users.email` | 儲存登入帳號 |
 | 使用者註冊 | `password` | `users.passwdHash` | bcrypt 雜湊 |
-| 使用者註冊 | `preference` | `users.preference` | 轉換並驗證整數 |
-| 新增課程 | `course_name` | `courses.name` | 儲存課程名稱 |
-| 新增任務 | `title` | `tasks.title` | 儲存任務名稱 |
-| 新增任務 | `course_id` | `tasks.course_id` | String 轉換為 ObjectId |
+| 使用者註冊 | `preference` | `users.preference` | 轉換並驗證非負安全整數 |
+| 修改名稱 | `new_name` | `users.name` | 更新使用者名稱 |
+| 修改提醒設定 | `new_countdown` | `users.preference` | 驗證非負安全整數 |
+| 新增／修改課程 | `course_name` | `courses.name` | 儲存課程名稱 |
+| 新增／修改任務 | `title` | `tasks.title` | 儲存任務名稱 |
+| 新增／修改任務 | `course_id` | `tasks.course_id` | String 轉換為 ObjectId，驗證課程歸屬 |
 | 新增／修改任務 | `endTime` | `tasks.endTime` | 依第 4.2 節驗證含秒數與明確時區的字串，再轉換為 Date；修改時省略則保留原值 |
 | 新增任務 | `description` | `tasks.description` | 省略或傳入 `null` 時使用空字串 |
 | 修改任務 | `description` | `tasks.description` | 省略則保留原值；`null` 或空字串則清空 |
-| 新增任務 | `type` | `tasks.type` | 驗證任務類型 |
+| 新增／修改任務 | `type` | `tasks.type` | 驗證任務類型 |
 
-`owner` 由後端依登入 Session 取得，不應直接信任前端傳入的使用者識別資訊。
+`owner` 由後端依登入 Session 取得，不應直接信任前端傳入的使用者識別資訊。`_taskRevision` 由後端內部維護，不作為前端輸入欄位。
 
-本節僅記錄與資料庫欄位相關的轉換方式，完整 API Request、Response 及 HTTP Status Code 由後端 API 文件另行說明。
+本節僅記錄與資料庫欄位相關的轉換方式，完整 API Request、Response 及 HTTP Status Code 由 backend 的 `docs/openapi/` 維護。
+
+部署環境提供以下 API 文件：
+
+- [Swagger UI](https://deadline-radar-ls0q.onrender.com/docs/)
+- [OpenAPI JSON](https://deadline-radar-ls0q.onrender.com/docs/openapi.json)
+
+前端串接時應以對應 backend 版本的 API 契約為準。公開文件可達不代表部署版本與所有 API 行為均已驗證。
 
 ## 6. 範例資料（Sample Data）
 
@@ -360,7 +410,7 @@ MongoDB 的 BSON Date 以 UTC 時間為基準儲存，前端顯示時再轉換�
 
 範例資料存放於專案根目錄的 `data/` 資料夾，不放置於 Express 對外提供的 `public/` 目錄。
 
-```
+```text
 data/
 ├── users.json
 ├── courses.json
@@ -404,7 +454,7 @@ Date 格式：
 
 ### 6.3 測試情境
 
-範例資料涵蓋以下測試情境
+範例資料涵蓋以下測試情境：
 
 - 不同使用者及其資料隔離。
 - 不同使用者擁有相同名稱的課程。
@@ -469,6 +519,7 @@ Date 格式：
 
 - 匯入操作為新增資料，不會自動覆蓋既有文件。
 - 範例資料使用固定 ObjectId，重複匯入可能發生 Duplicate Key Error。
+- 已建立 Email 唯一索引的資料庫亦會拒絕相同 Email 字串的重複資料。
 - 不需手動匯入 `sessions`。
 - 不得任意刪除或覆蓋共用資料庫中的既有資料。
 
@@ -478,16 +529,25 @@ Date 格式：
 MONGO_DB_NAME=deadline_radar_test
 ```
 
-執行整合測試前，須確認 Session 儲存及 Email 寄送設定，避免影響其他環境。資料庫也須符合第 1.2 節的交易支援要求，僅設定 `MONGO_DB_NAME` 不會讓 standalone MongoDB 支援刪課交易。
+執行整合測試前，須確認 Session 儲存及 Email 寄送設定，避免影響其他環境。
+
+資料庫須符合第 1.2 節的交易支援要求。僅設定 `MONGO_DB_NAME` 不會使 standalone MongoDB 支援新增任務、變更任務所屬課程及刪除課程所需的交易機制。
+
+既有 Sample Data 可省略 `_taskRevision`，由後端於相關交易操作中維護。依本輪 Code Review 的唯讀資料檢查，既有 30 筆範例資料的 Email 唯一性及參照關聯符合目前模型；此結果不等同 API 整合測試通過。
 
 ## 7. 資料安全與存取控制
 
 ### 7.1 存取控制設計
 
-- 使用 bcrypt 雜湊使用者密碼。
+- 使用 bcrypt 雜湊使用者密碼，並驗證 72-byte 密碼長度限制。
 - 透過 Session 管理使用者登入狀態。
 - 依登入使用者身分限制課程及任務的存取範圍。
 - 新增或修改任務時驗證課程歸屬。
+- 透過 Email 唯一索引及重複鍵錯誤處理，防止相同 Email 字串重複註冊。
+- 透過 MongoDB Transaction 維持課程與任務的參照完整性。
+- 登出時驗證請求來源、銷毀 Session 並清除 Cookie。
+- Session Cookie 使用 HttpOnly、SameSite=Lax，正式環境啟用 Secure。
+- 伺服器錯誤使用固定回應，避免直接揭露底層資料庫錯誤。
 - 透過環境變數管理 MongoDB 連線資訊及 Session Secret。
 - 使用 `.gitignore` 排除本機 `.env`。
 
@@ -499,32 +559,68 @@ MONGO_DB_NAME=deadline_radar_test
 - API 不應直接向使用者揭露底層資料庫錯誤或伺服器內部資訊。
 - 部署時須確認 Session Cookie 與 HTTPS、反向代理的設定。
 - 測試資料與正式使用者資料應適當隔離。
+- 登入後應重新產生 Session ID；此項尚待實作。
+- 若管理操作刪除或重置帳號，須考量同步撤銷其 Session，避免失效帳號繼續操作資料。
+- 建議公開上線前統一登入失敗回應，降低帳號枚舉風險。
 
 上述實作及注意事項仍須透過功能測試與 Code Review 驗證。
 
-## 8. 待確認及改善事項
+## 8. 實作進度及待確認事項
 
-以下整理待確認的設計要求與後續改善事項。
+以下依 backend commit `17a9b72` 整理目前實作進度及後續改善事項。「已實作」表示 backend 分支已有對應程式碼，不代表已合入 `main` 或通過正式部署驗收。
 
-| 項目 | 目前狀態 | 設計要求／後續建議 |
+| 項目 | 目前狀態 | 待確認／後續建議 |
 | --- | --- | --- |
-| Email 唯一性 | 尚未實作註冊及 Email 唯一索引 | server 啟動時建立 `users.email` Unique Index，註冊先查重並處理重複鍵錯誤；須驗證唯一索引及重複註冊處理 |
-| 課程刪除 | 尚未實作課程刪除 API | 刪除課程及同一使用者的關聯任務須一起完成；若交易失敗，則取消這次刪除，保留原本資料，不得只完成部分刪除 |
+| Email 唯一性 | 已實作唯一索引及重複鍵處理 | 驗證併發註冊及索引建立流程 |
+| Email 格式與大小寫 | 待改善 | 確認格式驗證及正規化政策 |
+| 課程級聯刪除 | 已實作 Transaction | 驗證關聯任務刪除及交易回滾 |
+| 任務寫入交易 | 已實作 | 驗證新增任務、變更課程與刪課的併發操作 |
+| `_taskRevision` | 已實作 | 維持內部欄位用途，既有資料無須遷移 |
 | 任務完成狀態 | 尚未實作 | 評估是否新增完成狀態，避免已完成任務持續收到提醒 |
-| 時間戳記命名 | 尚未整合相關資料欄位 | 保留 `createdAt`、`createAt` 不同命名；後續若統一，須同步修改程式及範例資料 |
-| Collection 驗證 | 尚未整合業務資料驗證 | 採用程式輸入驗證；後續視需求評估 MongoDB Schema Validation |
-| Email 提醒 | 尚未實作 | 確認掃描條件、寄送時間及重複寄送處理方式 |
+| 時間戳記命名 | 已實作，命名尚未統一 | 保留既有命名；若統一須同步修改程式及範例資料 |
+| Collection 驗證 | 已有程式輸入驗證 | 尚未使用 MongoDB Schema Validation，後續視需求評估 |
+| Session Store 生命週期 | 已實作 | 驗證初始化失敗及 Server 關閉流程 |
+| Session ID 更新 | 待改善 | 登入後重新產生 Session ID，降低 Session Fixation 風險 |
+| Session Cookie 部署設定 | 待改善及驗證 | 確認 Render 反向代理、HTTPS、trust proxy 與 Secure Cookie |
+| 失效帳號 Session | 待改善 | 確認帳號重置或刪除後的 Session 撤銷策略 |
+| 登入失敗回應 | 待改善 | 統一失敗回應，降低帳號枚舉風險 |
+| API 文件 | 已建立 Swagger / OpenAPI | 持續確認文件與實際 API 契約一致 |
+| Email 提醒 | 尚未實作完成 | 確認掃描條件、寄送時間及重複寄送處理方式 |
 | Seed Script | 尚未實作 | 評估新增自動化資料初始化程式 |
+| TronClass 匯入 | 已完成研究、PoC 及資料設計 | 待實作正式 Import API、唯一索引及前端預覽整合 |
 
-其中 Email 唯一性及課程刪除規則會直接影響資料完整性，驗收時須確認 Email 不重複，以及課程與任務的關聯保持一致。
+### 8.1 資料庫及部署驗收項目
+
+以下項目須於獨立測試環境執行，不得直接修改正式資料庫進行測試。
+
+- [ ] 驗證相同 Email 的併發註冊不會建立重複帳號。
+- [ ] 驗證不同使用者之間的資料隔離。
+- [ ] 驗證刪除課程時會一併刪除相關任務。
+- [ ] 驗證交易失敗時能正確回滾。
+- [ ] 驗證新增任務與刪除課程的併發操作。
+- [ ] 驗證變更任務所屬課程與刪除課程的併發操作。
+- [ ] 驗證登入、Session 儲存及登出流程。
+- [ ] 驗證登入後 Session ID 更新及登出後舊 Cookie 失效。
+- [ ] 驗證 Render 部署環境中的 Session Cookie 行為。
+- [ ] 驗證業務資料庫及 Session Store 的初始化與關閉流程。
+
+backend 已提供相關自動化測試及 API 文件檢查指令：
+
+```bash
+npm test
+npm run docs:check
+npm run test:integration
+```
+
+整合測試須使用支援 MongoDB Transaction 的獨立測試環境。
+
+本輪 Code Review 已確認部分機制存在於 backend 程式碼，並回報日期驗證函式的 7 項斷言通過；上述完整套件及資料庫整合測試尚未於本輪執行。公開首頁、Swagger 與未登入請求已進行唯讀檢查，實際部署提交及登入 Cookie 尚未確認。
 
 ## 9. TronClass 匯入擴充（規劃中）
 
-為減少使用者手動輸入課程及截止事項的時間，
-系統規劃支援 TronClass 資料匯入功能。
+為減少使用者手動輸入課程及截止事項的時間，系統規劃支援 TronClass 資料匯入功能。
 
-目前已完成技術可行性研究、概念驗證（PoC）及資料匯入設計，
-建議透過 Chrome Extension 取得使用者已登入的 TronClass 待辦資料。
+目前已完成技術可行性研究、概念驗證（PoC）及資料匯入設計，建議透過 Chrome Extension 取得使用者已登入的 TronClass 待辦資料。
 
 正式後端及資料庫串接尚未實作。
 
@@ -556,8 +652,7 @@ MONGO_DB_NAME=deadline_radar_test
 | `manual` | 使用者手動新增 |
 | `tronclass` | 由 TronClass 匯入 |
 
-TronClass 原始識別碼經驗證後統一轉換為 String 儲存，
-避免不同資料來源的識別碼型別不一致。
+TronClass 原始識別碼經驗證後統一轉換為 String 儲存，避免不同資料來源的識別碼型別不一致。
 
 ### 9.3 既有資料相容性
 
@@ -567,10 +662,22 @@ TronClass 原始識別碼經驗證後統一轉換為 String 儲存，
 - 既有 Sample Data 不需立即進行資料遷移。
 - 匯入功能應維持既有 CRUD、行事曆及提醒功能的相容性。
 
-### 9.4 相關設計文件
+### 9.4 與既有交易機制的相容性
 
-上述欄位為目前提出的設計規格，尚未實作於正式後端，
-須與團隊確認資料庫索引、API 契約及資料更新規則後進行整合。
+正式 TronClass Import API 須維持既有課程及任務的參照完整性。
+
+- 匯入任務時須確認目標課程存在，且屬於目前登入使用者。
+- 匯入流程須與既有 `_taskRevision` 及課程刪除交易機制相容。
+- 外部識別碼及唯一索引須能防止重複匯入及併發匯入造成的重複資料。
+- 匯入時須明確定義 Transaction 的使用範圍及失敗處理方式。
+- 已匯入任務若允許修改所屬課程或任務類型，須避免影響外部識別碼的去重機制。
+- 刪除已匯入的課程或任務後，重新匯入可能再次建立相關資料，須於操作介面提供適當說明。
+
+上述內容為整合設計要求，實際交易範圍、來源識別規則及匯入更新策略仍待團隊確認。現有匯入設計的唯一索引提案暫不變更。
+
+### 9.5 相關設計文件
+
+上述欄位為目前提出的設計規格，尚未實作於正式後端，須與團隊確認資料庫索引、API 契約及資料更新規則後進行整合。
 
 詳細技術研究及匯入規格請參考：
 
