@@ -5,7 +5,7 @@
 
 需要 Node.js **22.19.0 以上**及 npm，以符合目前鎖檔中的開發與測試依賴需求。
 
-MongoDB 須使用支援交易的 **replica set 或 sharded cluster**。新增任務、變更任務所屬課程及刪除課程會使用交易；standalone MongoDB 無法支援這些操作。
+MongoDB 須使用支援 Transaction 的 **replica set 或 sharded cluster**。新增任務、變更任務所屬課程及刪除課程會使用 Transaction；standalone MongoDB 無法支援這些操作。
 
 先安裝依賴：
 
@@ -17,7 +17,7 @@ npm ci
 
 | 變數 | 設定方式 |
 | --- | --- |
-| `MONGO_URI` | 必填，指向上述支援交易的 MongoDB 連線字串。 |
+| `MONGO_URI` | 必填，指向上述支援 Transaction 的 MongoDB 連線字串。 |
 | `SESSION_SECRET` | 必填，固定保存的隨機密鑰；可用下方指令產生。 |
 | `MONGO_DB_NAME` | 主要資料庫名稱，未設定時預設為 `deadline_radar`；Session 固定存於 `session.sessions`。 |
 | `APP_ORIGIN` | 允許登入與登出的來源，格式為 scheme + host + port，不含路徑；開發環境未設定時預設為 `http://localhost:3000`，正式環境必填。 |
@@ -70,7 +70,7 @@ Render 在代理端終止 HTTPS，再透過 HTTP 轉送給 Express。在`product
 
 ## 測試
 
-執行 `npm test` 可跑完整測試，涵蓋四組路由的正常流程、輸入驗證、未登入與跨帳號權限、密碼處理、截止時間、500 回應、刪課交易回滾及啟動流程。
+執行 `npm test` 可跑完整測試，涵蓋四組路由的正常流程、輸入驗證、未登入與跨帳號權限、密碼處理、截止時間、500 回應、刪課 Transaction rollback 及啟動流程。
 
 執行 `node --test test/proxy-login.test.js` 可驗證正式環境的 HTTPS 代理登入會發出 Secure Cookie，並能攜帶 Cookie 存取 `/user`；也涵蓋正式環境 HTTP 不發出 Cookie，以及本機 HTTP 登入。
 
