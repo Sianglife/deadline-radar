@@ -64,11 +64,14 @@ paths:
   /login/:
     post:
       summary: 登入帳號
-      description: 驗證帳號密碼並建立登入 Session。請在未登入狀態下呼叫，請求來源須符合 APP_ORIGIN。
+      description: 驗證帳號密碼並建立登入 Session，請在未登入狀態下呼叫。
       tags:
         - User
       operationId: login
       security: []
+      parameters:
+        - $ref: "#/components/parameters/AccountOrigin"
+        - $ref: "#/components/parameters/AccountReferer"
       requestBody:
         required: true
         content:
@@ -142,11 +145,14 @@ paths:
   /logout/:
     post:
       summary: 登出帳號
-      description: 銷毀登入 Session 並清除 Cookie，可在已登入或未登入狀態下呼叫；請求來源須符合 APP_ORIGIN。
+      description: 銷毀 Session 並清除 Cookie，可在已登入或未登入狀態下呼叫。
       tags:
         - User
       operationId: logout
       security: []
+      parameters:
+        - $ref: "#/components/parameters/AccountOrigin"
+        - $ref: "#/components/parameters/AccountReferer"
       responses:
         "200":
           description: 登出成功。
@@ -226,6 +232,30 @@ paths:
           $ref: "#/components/responses/ServerError"
 
 components:
+  parameters:
+    AccountOrigin:
+      name: Origin
+      in: header
+      required: false
+      description: |
+        請求來源，值須符合伺服器 APP_ORIGIN，格式為 scheme + host + port，不含路徑。
+        Origin 與 Referer 至少需提供一個；本欄僅因允許 Referer 備援而標示為非必填。
+        若有提供 Origin，即以此值驗證，不會回退使用 Referer。
+        瀏覽器會管理此 header；非瀏覽器客戶端須自行傳送來源資訊。
+      schema:
+        type: string
+      example: http://localhost:3000
+    AccountReferer:
+      name: Referer
+      in: header
+      required: false
+      description: |
+        僅在完全未提供 Origin 時使用的備援來源，須為不含帳號密碼的有效 HTTP(S) URL，其 origin 須符合 APP_ORIGIN。
+        可包含頁面路徑與查詢參數。若 Origin 與 Referer 皆缺少，請求會被拒絕。
+      schema:
+        type: string
+        format: uri
+      example: http://localhost:3000/docs/
   schemas:
     SignupInput:
       type: object

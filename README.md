@@ -18,6 +18,18 @@ npm run start
 使用 Try it out 時，先呼叫 `/login/` 登入，再操作其他端點；瀏覽器會自動保存及攜帶同源的 `session` Cookie，無須手動在 Authorize 輸入。
 註冊不會自動登入；建立任務前，先建立課程並使用回傳的 `course_id`。
 
+`POST /login/` 與 `POST /logout/` 必須攜帶符合伺服器 `APP_ORIGIN` 的 `Origin` header；僅在未提供 `Origin` 時，才改以 `Referer` URL 的 origin 驗證。若 `Origin` 已提供但無效或不符，即使 `Referer` 正確也會拒絕；兩者皆缺少同樣回傳 `403 invalid request origin`。瀏覽器會管理來源 header；使用 curl 等非瀏覽器客戶端時，須自行傳送，例如 `Origin: http://localhost:3000`。詳細規則見 Swagger UI 的 parameters 說明。
+
+本機 curl 範例（請先註冊範例帳號；正式環境請將網址與 `Origin` 換成實際 HTTPS 網址及 `APP_ORIGIN`）：
+
+```sh
+# 登入並保存 Cookie
+curl -c session.cookies -X POST 'http://localhost:3000/login/' -H 'Origin: http://localhost:3000' -H 'Content-Type: application/json' --data '{"email":"student@example.com","password":"example-password"}'
+
+# 攜帶 Cookie 登出，並更新 Cookie 檔案
+curl -b session.cookies -c session.cookies -X POST 'http://localhost:3000/logout/' -H 'Origin: http://localhost:3000'
+```
+
 文件由 `swagger-jsdoc` 組合 `docs/openapi/*.yaml`，並透過 `swagger-ui-express` 顯示。新增或修改路由時，同步更新對應 YAML；共用資料結構與錯誤回應放在 `schemas.yaml`。
 文件路由不要求登入；Try it out 會實際讀寫 API 資料。正式環境的 Session Cookie 需要 HTTPS。
 
