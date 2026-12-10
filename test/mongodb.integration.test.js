@@ -8,6 +8,7 @@ const { alice, bob, fixture, barrier, httpClient, ObjectId } = require('../test-
 const loadSessionStore = require('../test-support/session-store');
 const { sign } = createRequire(require.resolve('express-session'))('cookie-signature');
 const { initializeDatabase } = require('../lib/initialize-database');
+const { findReminderTasks } = require('../lib/reminder-tasks');
 
 // Explicit environment variables take precedence over .env; never use MONGO_URI.
 require('dotenv').config({ quiet: true });
@@ -38,6 +39,35 @@ test('MongoDB replica-set integration', { skip: !process.env.TEST_MONGO_URI, tim
     db = client.db(name);
     await initializeDatabase(client, name);
     const connection = { client, mongo_db_name: name };
+
+    await t.test('reminder query selects only eligible owned tasks with strict deadlines and legacy notified compatibility', async () => {
+        const owner = 'reminder-query@example.com';
+        const now = new Date('2026-12-17T00:30:00Z');
+        const task = (title, endTime, extra = {}) => ({ owner, type: 'homework', title, endTime: new Date(endTime), ...extra });
+        await db.collection('tasks').insertMany([
+            task('expired', '2026-12-17T00:29:59.999Z'),
+            task('at-now', now),
+            task('legacy-today', '2026-12-17T00:30:00.001Z'),
+            task('null-today', '2026-12-17T15:59:59.999Z', { notified: null }),
+            task('future-test', '2026-12-18T00:00:00Z', { type: 'test', notified: false }),
+            task('false-last-day', '2026-12-20T15:59:59.999Z', { notified: false }),
+            task('outside-range', '2026-12-20T16:00:00Z'),
+            task('already-notified', '2026-12-17T01:00:00Z', { notified: true }),
+            task('foreign', '2026-12-17T01:00:00Z', { owner: 'another-owner@example.com' }),
+            task('wrong-type', '2026-12-17T01:00:00Z', { type: 'other' }),
+            task('invalid-date-type', '2026-12-17T01:00:00Z', { endTime: '2026-12-17T01:00:00Z' }),
+        ]);
+        const titles = tasks => tasks.map(task => task.title).sort();
+        assert.deepEqual(titles(await findReminderTasks(db, { email: owner, preference: 3 }, now)),
+            ['false-last-day', 'future-test', 'legacy-today', 'null-today']);
+        await client.withSession(session => session.withTransaction(async () => {
+            assert.deepEqual(titles(await findReminderTasks(db, { email: owner, preference: 0 }, now, { session })),
+                ['legacy-today', 'null-today']);
+        }));
+        const legacy = await db.collection('tasks').findOne({ owner, title: 'legacy-today' });
+        assert.equal(Object.hasOwn(legacy, 'notified'), false);
+        assert.equal(await db.collection('tasks').countDocuments({ owner, notified: true }), 1);
+    });
 
     await t.test('notify-history initialization is repeatable and enforces uniqueness only for the intended kind', async () => {
         await initializeDatabase(client, name);

@@ -16,7 +16,7 @@ Deadline Radar 的後端使用 MongoDB Atlas 作為雲端資料庫，透過 Node
 >
 > 本文的「已實作／已完成」指 backend 參考版本已有對應程式碼；測試結果另行標示，不代表已合入主分支或通過真實資料庫及部署驗收。實作進度與待驗收事項詳見第 8 節。
 
-> Email 提醒以 [issue #10](https://github.com/Sianglife/deadline-radar/issues/10) 的確認規則為基礎，排程依本次更正採臺灣時間 **08:30**。目前 `feat/mail` 以拉入的 backend commit `bbc5d231f8a7fba160ced7322802920f20104b6d` 為基礎，完成第一步的資料庫初始化與提醒索引；寄送資料寫入、任務通知標記、內部 API 與 workflow 尚待後續步驟實作。下文另行標示規劃欄位，避免將規格視為已完成的行為。
+> Email 提醒以 [issue #10](https://github.com/Sianglife/deadline-radar/issues/10) 的確認規則為基礎，排程依本次更正採臺灣時間 **08:30**。目前 `feat/mail` 以拉入的 backend commit `bbc5d231f8a7fba160ced7322802920f20104b6d` 為基礎，完成第一步的資料庫初始化與提醒索引，以及第二步的日期與任務查詢；寄送資料寫入、任務通知標記、內部 API 與 workflow 尚待後續步驟實作。下文另行標示規劃欄位，避免將規格視為已完成的行為。
 
 ### 1.1 使用技術
 
@@ -470,7 +470,21 @@ MongoDB 的 BSON Date 以 UTC 時間為基準儲存，前端顯示時再轉換�
 
 本次以降低漏接為優先，接受外部已寄出但本地未確認成功時，隔日可能再次通知。第一版僅人工重跑，自動重試列為後續待辦；此次不處理修改截止日或倒數設定的特殊情境。
 
-批次快照與全域啟動時間須在同一 Transaction 保存；成功紀錄與任務通知標記也須在同一 Transaction 更新。外部 Resend 呼叫放在 Transaction 外。這些流程、內部 API 與 workflow 尚未實作，目前僅完成第 2.5 節的初始化基礎。
+批次快照與全域啟動時間須在同一 Transaction 保存；成功紀錄與任務通知標記也須在同一 Transaction 更新。外部 Resend 呼叫放在 Transaction 外。這些流程、內部 API 與 workflow 尚未實作，目前完成第 2.5 節的初始化基礎及第 4.5 節的日期與任務查詢。
+
+### 4.5 日期與任務查詢（第二步已實作）
+
+相關程式：`lib/reminder-tasks.js`。
+
+- `getTaipeiReminderRange(now, countdown)` 回傳臺灣今天 00:00 的 `start` 與最後一天隔日 00:00 的 `endExclusive`，兩者以 UTC Date 表示，不使用伺服器本地時區。
+- `buildReminderTaskFilter(user, now)` 使用 `user.email` 與目前的 `user.preference` 建立條件，篩選作業／考試、範圍內且嚴格晚於 `now` 的截止時間，以及 `notified` 不為 `true` 的任務。
+- `findReminderTasks(db, user, now, { session })` 執行查詢，依截止時間與 `_id` 排序；可傳入同一 MongoDB session，供第三步一致快照交易使用。
+- 呼叫端須固定傳入同一批次時間，避免查詢過程跨午夜而改變日期。提醒天數沿用非負安全整數規格；若範圍超過 Date 可表示的最大日期，就不加日期上界，涵蓋所有可儲存的未來日期。
+- 查詢保留任務原始內容，不回填缺少的 `notified`，不標記成功、不寄信；新任務的預設值與寄送成功更新仍待後續串接。
+
+已加入臺灣午夜、跨月／年、閏日、提前零天、主機時區獨立性及真實 MongoDB 篩選的測試，包含截止時間等於 `now`、最後一天最後一毫秒、上界排除、資料歸屬與舊欄位相容性。
+
+第二步驗證：完整 `npm test` 共 **181 項通過、0 項失敗、0 項跳過**，包含上述真實 MongoDB 查詢與 session 相容測試；測試使用隔離資料庫並於結束後清理。
 
 ## 5. API 與資料庫欄位對應
 
@@ -703,6 +717,7 @@ Email 提醒項目另依目前 `feat/mail` 在 backend 基礎上的第一步變�
 | 登入失敗回應 | 已完成，隔離測試通過 | 帳號不存在及密碼錯誤均為 403 login failed |
 | API 文件 | 已完成 14 個端點的 Swagger / OpenAPI，文件測試通過 | 已補充登入／登出來源 Header 參數；後續修改須同步契約 |
 | Email 提醒資料庫基礎 | 第一步已實作 | 已整合 ping、Email／提醒索引及既有雙 client 啟停流程，真實資料庫另需驗收 |
+| 日期與提醒任務查詢 | 第二步已實作 | 固定時間、臺灣日曆區間、尚未截止、作業／考試及舊資料 `notified` 相容；可供快照交易使用 |
 | `tasks.notified` | 規則已確認，寫入待實作 | 新任務預設 `false`；舊資料缺少欄位視為未通知，成功後只標記信內任務 |
 | 每日快照與寄送紀錄 | 索引已實作，文件寫入待實作 | 四種 kind 共用 `notify-history`；同日重跑沿用快照與去重 key |
 | Email 提醒排程 | 規則已確認，API／workflow 待實作 | 臺灣 08:30；自動新批次須嚴格超過全域 23 小時間隔 |
