@@ -2,11 +2,39 @@
 
 
 ## 執行
+
+需要 Node.js **22.19.0 以上**及 npm，以符合目前鎖檔中的開發與測試依賴需求。
+
+MongoDB 須使用支援交易的 **replica set 或 sharded cluster**。新增任務、變更任務所屬課程及刪除課程會使用交易；standalone MongoDB 無法支援這些操作。
+
+先安裝依賴：
+
+```sh
+npm ci
 ```
+
+將 [.env.sample](.env.sample) 複製為 `.env`，依環境填入以下設定：
+
+| 變數 | 設定方式 |
+| --- | --- |
+| `MONGO_URI` | 必填，指向上述支援交易的 MongoDB 連線字串。 |
+| `SESSION_SECRET` | 必填，固定保存的隨機密鑰；可用下方指令產生。 |
+| `MONGO_DB_NAME` | 主要資料庫名稱，未設定時預設為 `deadline_radar`；Session 固定存於 `session.sessions`。 |
+| `APP_ORIGIN` | 允許登入與登出的來源，格式為 scheme + host + port，不含路徑；開發環境未設定時預設為 `http://localhost:3000`，正式環境必填。 |
+
+產生 `SESSION_SECRET` 後，將輸出填入 `.env`，後續啟動沿用同一值：
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+完成設定後啟動：
+
+```sh
 npm run start
 ```
 
-跑在localhost:3000
+預設執行於 [http://localhost:3000](http://localhost:3000)。
 
 啟動時會等待主要資料庫連線、email 唯一索引及 Session Store 的連線與 TTL 索引完成，任一初始化失敗就停止啟動。關閉時會先停止 HTTP 請求，再釋放主要資料庫與 Session Store 的兩個 client。
 
