@@ -118,15 +118,24 @@ test('login handles unknown users, incorrect passwords and successful authentica
         assert.deepEqual(failure.body, { message: 'login failed' });
     }
     assert.deepEqual(anonymous, {});
-    let saved = false;
+    let regenerated = false, saved = false;
+    anonymous.regenerate = callback => setImmediate(() => {
+        assert.equal(anonymous.isLogin, undefined);
+        assert.equal(anonymous.userId, undefined);
+        regenerated = true;
+        callback();
+    });
     anonymous.save = callback => setImmediate(() => {
+        assert.equal(regenerated, true, 'login must wait for session regeneration');
+        assert.equal(anonymous.isLogin, true);
+        assert.equal(anonymous.userId, alice);
         saved = true;
         callback();
     });
     const res = await h.request('user', 'post', '/login/', { email: ` ${alice} `, password: ' padded password ' }, anonymous, originHeaders);
     assert.equal(res.statusCode, 200);
     assert.equal(saved, true, 'login must wait for the session save callback');
-    assert.deepEqual(anonymous, { ...loggedIn(alice), save: anonymous.save });
+    assert.deepEqual(anonymous, { ...loggedIn(alice), regenerate: anonymous.regenerate, save: anonymous.save });
 });
 
 test('user lookup selects the session owner and excludes password hashes and internal fields', async () => {

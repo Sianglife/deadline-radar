@@ -65,10 +65,13 @@ test('failed login session persistence returns ServerError without a cookie and 
     assert.equal(retry.status, 200);
     assert.deepEqual(retry.body, { message: 'success' });
     assert.ok(retry.headers.get('set-cookie'));
+    // express-session may also save the regenerated session when ending the response.
+    const writesAfterLogin = writes;
+    assert.ok(writesAfterLogin > 1, 'the retry must persist the new login');
     const user = await client.request('/user');
     assert.equal(user.status, 200);
     assert.equal(user.body.userData.email, alice);
-    assert.equal(writes, 2);
+    assert.equal(writes, writesAfterLogin, 'reading the user must not rewrite the login');
     assert.deepEqual(h.logs, [[error]]);
 });
 

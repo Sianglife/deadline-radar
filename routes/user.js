@@ -150,10 +150,16 @@ router.post('/login/', accountOrigin, async (req, res) => {
 
         const isMatch = await bcrypt.compare(password, userData.passwdHash);
         if (isMatch) {
-            // Issue Session
-            req.session.userId = userData.email;
-            req.session.isLogin = true;
             try {
+                // Replace the anonymous session before granting account access.
+                await new Promise((resolve, reject) => {
+                    req.session.regenerate(err => {
+                        if (err) return reject(err);
+                        resolve();
+                    });
+                });
+                req.session.userId = userData.email;
+                req.session.isLogin = true;
                 await new Promise((resolve, reject) => {
                     req.session.save(err => {
                         if (err) return reject(err);

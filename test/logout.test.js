@@ -14,6 +14,8 @@ async function loggedInClient(t) {
     const destroy = t.mock.method(store, 'destroy');
     const client = await httpClient(t, h.app({ sessionStore: store }));
     assert.equal((await client.request('/login/', { method: 'POST', headers: { Origin: origin }, body: identity })).status, 200);
+    // Login now destroys the pre-authentication session as part of regeneration.
+    destroy.mock.resetCalls();
     return { h, client, destroy };
 }
 
