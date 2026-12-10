@@ -64,7 +64,7 @@ paths:
   /login/:
     post:
       summary: 登入帳號
-      description: 以 JSON 或平面表單傳入 `email` 與 `password`。請在未登入狀態下呼叫；Session 儲存完成後才回覆成功並以 Cookie 識別使用者。儲存失敗回傳 500 ServerError。
+      description: 以 JSON 或平面表單傳入 `email` 與 `password`。Origin 必須符合 APP_ORIGIN；僅在未提供 Origin 時，以 Referer 的來源補驗，來源不符、無效或缺少皆回傳 403。開發環境的 APP_ORIGIN 預設為 http://localhost:3000，正式環境須明確設定。請在未登入狀態下呼叫；Session 儲存完成後才回覆成功並以 Cookie 識別使用者。儲存失敗回傳 500 ServerError。
       tags:
         - User
       operationId: login
@@ -121,13 +121,18 @@ paths:
               example:
                 message: Cannot login again when logged in
         "403":
-          description: 帳號存在，但密碼比對失敗。
+          description: 請求來源不符、無效或缺少，伺服器未設定有效的 APP_ORIGIN，或帳號存在但密碼比對失敗。來源驗證失敗時不會查詢帳號或建立登入 Session。
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Message"
-              example:
-                message: login failed
+              examples:
+                invalidOrigin:
+                  value:
+                    message: invalid request origin
+                invalidCredentials:
+                  value:
+                    message: login failed
         "404":
           $ref: "#/components/responses/UserNotFound"
         "413":

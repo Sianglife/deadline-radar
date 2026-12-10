@@ -4,6 +4,7 @@ const bcrypt = require('bcrypt');
 const { alice, bob, fixture, loggedIn, ObjectId } = require('../test-support/fixture');
 
 const signup = { email: alice, name: 'Alice', password: 'example-password', preference: 3 };
+const originHeaders = { Origin: 'http://localhost:3000' };
 
 test('signup trims profile fields, hashes the original password and does not authenticate the session', async () => {
     const h = fixture();
@@ -85,7 +86,7 @@ test('concurrent signups handle a unique-index collision as 400', async () => {
 for (const route of ['/signup/', '/login/']) {
     test(`${route} rejects a session that is already logged in`, async () => {
         const h = fixture();
-        const res = await h.request('user', 'post', route, signup);
+        const res = await h.request('user', 'post', route, signup, undefined, originHeaders);
         assert.equal(res.statusCode, 401);
         assert.equal(h.db.stats.calls, 0);
     });
@@ -95,13 +96,13 @@ test('login validates fields and password byte length before accessing data', as
     const h = fixture();
     for (const field of ['email', 'password']) {
         for (const value of [undefined, null, '', '  ', {}, [], true, 12]) {
-            const res = await h.request('user', 'post', '/login/', { ...signup, [field]: value }, {});
+            const res = await h.request('user', 'post', '/login/', { ...signup, [field]: value }, {}, originHeaders);
             assert.equal(res.statusCode, 400);
             assert.equal(res.body.message, `invalid ${field}`);
         }
     }
     for (const password of ['a'.repeat(73), '😀'.repeat(19)]) {
-        assert.equal((await h.request('user', 'post', '/login/', { ...signup, password }, {})).statusCode, 400);
+        assert.equal((await h.request('user', 'post', '/login/', { ...signup, password }, {}, originHeaders)).statusCode, 400);
     }
     assert.equal(h.db.stats.calls, 0);
 });
@@ -109,16 +110,16 @@ test('login validates fields and password byte length before accessing data', as
 test('login handles unknown users, incorrect passwords and successful authentication', async () => {
     const passwdHash = await bcrypt.hash(' padded password ', 4);
     const h = fixture({ users: [{ _id: new ObjectId(), email: alice, passwdHash }] });
-    assert.equal((await h.request('user', 'post', '/login/', { email: bob, password: 'wrong' }, {})).statusCode, 404);
+    assert.equal((await h.request('user', 'post', '/login/', { email: bob, password: 'wrong' }, {}, originHeaders)).statusCode, 404);
     const anonymous = {};
-    assert.equal((await h.request('user', 'post', '/login/', { email: alice, password: 'padded password' }, anonymous)).statusCode, 403);
+    assert.equal((await h.request('user', 'post', '/login/', { email: alice, password: 'padded password' }, anonymous, originHeaders)).statusCode, 403);
     assert.deepEqual(anonymous, {});
     let saved = false;
     anonymous.save = callback => setImmediate(() => {
         saved = true;
         callback();
     });
-    const res = await h.request('user', 'post', '/login/', { email: ` ${alice} `, password: ' padded password ' }, anonymous);
+    const res = await h.request('user', 'post', '/login/', { email: ` ${alice} `, password: ' padded password ' }, anonymous, originHeaders);
     assert.equal(res.statusCode, 200);
     assert.equal(saved, true, 'login must wait for the session save callback');
     assert.deepEqual(anonymous, { ...loggedIn(alice), save: anonymous.save });

@@ -83,6 +83,7 @@ test('documented validation and authorization error examples match actual route 
         ['user', 'post', '/login/', { email: alice, password: '😀'.repeat(19) }, 400, {}],
         ['user', 'post', '/login/', { email: bob, password: 'password' }, 404, {}],
         ['user', 'post', '/login/', signup, 401, loggedIn(alice)],
+        ['user', 'post', '/login/', signup, 403, {}, { Origin: 'https://attacker.example' }],
         ['user', 'get', '/user', undefined, 403, {}],
         ['course', 'post', '/new/', { course_name: '' }, 400],
         ['course', 'patch', '/', { course_id: 'bad', course_name: 'Course' }, 400],
@@ -113,9 +114,9 @@ test('documented validation and authorization error examples match actual route 
         ['preference', 'post', '/name/', { new_name: 'Name' }, 404, loggedIn('missing@example.com')],
     ];
     const mounts = { user: '', course: '/course', task: '/task', preference: '/prefer' };
-    for (const [name, method, route, body, status, session] of cases) {
+    for (const [name, method, route, body, status, session, headers = { Origin: 'http://localhost:3000' }] of cases) {
         const operation = Object.entries(api.paths).find(([path]) => canonical(path) === canonical(`${mounts[name]}${route}`))[1][method];
-        const response = await h.request(name, method, route, body, session);
+        const response = await h.request(name, method, route, body, session, headers);
         assert.equal(response.statusCode, status, `${name} ${method} ${route}`);
         const content = operation.responses[status].content['application/json'];
         const examples = [content.example, ...Object.values(content.examples ?? {}).map(example => example.value)].filter(Boolean);
@@ -187,7 +188,7 @@ test('documented form requests support signup, login and numeric string preferen
     await signup.text();
     assert.equal(h.db.rows('users')[0].name, 'Form User');
     assert.equal(h.db.rows('users')[0].preference, 0);
-    const login = await fetch(`${client.base}/login/`, { method: 'POST', body: new URLSearchParams(identity), signal: AbortSignal.timeout(5000) });
+    const login = await fetch(`${client.base}/login/`, { method: 'POST', headers: { Origin: 'http://localhost:3000' }, body: new URLSearchParams(identity), signal: AbortSignal.timeout(5000) });
     assert.equal(login.status, 200);
     const cookie = login.headers.get('set-cookie').split(';')[0];
     await login.text();
@@ -238,7 +239,7 @@ test('documented signup, login and logout flow uses a real session cookie and in
     assert.equal(signup.status, 200);
     assert.equal(signup.headers.get('set-cookie'), null);
     assert.equal((await client.request('/user')).status, 403);
-    const login = await client.request('/login/', { method: 'POST', body: { email: alice, password: 'example-password' } });
+    const login = await client.request('/login/', { method: 'POST', headers: { Origin: 'http://localhost:3000' }, body: { email: alice, password: 'example-password' } });
     assert.equal(login.status, 200);
     const cookie = login.headers.get('set-cookie');
     assert.match(cookie, /^session=/);

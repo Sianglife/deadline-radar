@@ -3,6 +3,7 @@ const test = require('node:test');
 const bcrypt = require('bcrypt');
 const session = require('express-session');
 const { alice, fixture, httpClient } = require('../test-support/fixture');
+const originHeaders = { Origin: 'http://localhost:3000' };
 
 test('unknown paths return the custom 404 page without exposing a stack trace', async t => {
     const h = fixture();
@@ -52,7 +53,7 @@ test('failed login session persistence returns ServerError without a cookie and 
     });
     const client = await httpClient(t, h.app({ sessionStore: store }));
 
-    const failed = await client.request('/login/', { method: 'POST', body: identity });
+    const failed = await client.request('/login/', { method: 'POST', headers: originHeaders, body: identity });
     assert.equal(failed.status, 500);
     assert.deepEqual(failed.body, { message: 'ServerError' });
     assert.equal(failed.headers.get('set-cookie'), null);
@@ -60,7 +61,7 @@ test('failed login session persistence returns ServerError without a cookie and 
     assert.equal(writes, 1, 'the response must not retry saving the failed login');
     assert.equal((await client.request('/user')).status, 403);
 
-    const retry = await client.request('/login/', { method: 'POST', body: identity });
+    const retry = await client.request('/login/', { method: 'POST', headers: originHeaders, body: identity });
     assert.equal(retry.status, 200);
     assert.deepEqual(retry.body, { message: 'success' });
     assert.ok(retry.headers.get('set-cookie'));
@@ -76,7 +77,7 @@ test('HTTP requests can create, update, list and delete a course and its tasks u
     const client = await httpClient(t, h.app());
     const identity = { email: alice, password: 'example-password' };
     assert.equal((await client.request('/signup/', { method: 'POST', body: { ...identity, name: 'Alice', preference: 3 } })).status, 200);
-    assert.equal((await client.request('/login/', { method: 'POST', body: identity })).status, 200);
+    assert.equal((await client.request('/login/', { method: 'POST', headers: originHeaders, body: identity })).status, 200);
     const course = await client.request('/course/new/', { method: 'POST', body: { course_name: 'Course' } });
     assert.equal(course.status, 200);
     const course_id = course.body.course_id;

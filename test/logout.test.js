@@ -13,7 +13,7 @@ async function loggedInClient(t) {
     const store = new session.MemoryStore();
     const destroy = t.mock.method(store, 'destroy');
     const client = await httpClient(t, h.app({ sessionStore: store }));
-    assert.equal((await client.request('/login/', { method: 'POST', body: identity })).status, 200);
+    assert.equal((await client.request('/login/', { method: 'POST', headers: { Origin: origin }, body: identity })).status, 200);
     return { h, client, destroy };
 }
 
