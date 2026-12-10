@@ -82,8 +82,10 @@ saveProfileButton.addEventListener('click', function(){
         return;
     }
 
-    if (reminderDays === '' || Number(reminderDays) < 0 || !Number.isInteger(Number(reminderDays))) {
-        alert('提醒天數必須是 0 或正整數');
+    const reminderDaysNumber = Number(reminderDays);
+
+    if (reminderDays.trim() === '' || !Number.isSafeInteger(reminderDaysNumber) || reminderDaysNumber < 0 || reminderDaysNumber > 7) {
+        alert('提醒天數必須介於 0 到 7 天');
         return;
     }
 

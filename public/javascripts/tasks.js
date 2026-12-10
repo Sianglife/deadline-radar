@@ -30,7 +30,7 @@ cancelTaskButton.addEventListener('click', function(){
 });
 
 taskCourse.addEventListener('change', function(){
-    if(taskCourse.value === "新增課程"){
+    if(taskCourse.value === "__add_course__"){
         newCourseGroup.style.display = "flex";
     }
     else{
@@ -76,8 +76,8 @@ function calculateRemainingDays(deadline) {
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const deadlineDay = new Date(deadlineDate.getFullYear(), deadlineDate.getMonth(), deadlineDate.getDate());
 
-    if(deadlineDate <= now && deadlineDay.getTime() === today.getTime()){
-        return -1;
+    if (deadlineDay.getTime() === today.getTime()){
+        return 0;
     }
 
     return Math.ceil((deadlineDay - today) / (1000 * 60 * 60 * 24));
@@ -140,9 +140,15 @@ function displayTask(task){
         remainingDaysElement.style.color = "green";
     }
     else if (remainingDays >= 0) {
-        remainingDaysElement.textContent = remainingDays === 0
-        ? "今天截止"
-        : `還有 ${remainingDays} 天`;
+        if(remainingDays === 0 && new Date(task.deadline) <= new Date()){
+            remainingDaysElement.textContent = "今天已逾期";
+        }
+        else if(remainingDays === 0){
+            remainingDaysElement.textContent = "今天截止";
+        }
+        else{
+            remainingDaysElement.textContent = `還有 ${remainingDays} 天`;
+        }
         remainingDaysElement.style.color = "red";
     }
     else {
@@ -169,6 +175,10 @@ function displayTask(task){
         taskDescription.value = taskItem.taskData.description;
 
         taskForm.style.display = "block";
+        taskForm.scrollIntoView({
+            behavior: "smooth",
+            block: "start"
+        });
     });
     const deleteTaskButton = taskItem.querySelector(".deleteTaskButton");
     deleteTaskButton.addEventListener("click", function(){
@@ -200,7 +210,7 @@ taskForm.addEventListener('submit', function(event){
         return;
     }
 
-    if(course === "" || course === "新增課程"){
+    if(course === "" || course === "__add_course__"){
         alert("請選擇有效的課程");
         return;
     }
@@ -227,10 +237,16 @@ taskForm.addEventListener('submit', function(event){
             remainingDaysElement.style.color = "green";
         }
         else if (remainingDays >= 0) {
-            remainingDaysElement.textContent = remainingDays === 0
-            ? "今天截止"
-            : `還有 ${remainingDays} 天`;
-        remainingDaysElement.style.color = "red";
+            if(remainingDays === 0 && new Date(task.deadline) <= new Date()){
+                remainingDaysElement.textContent = "今天已逾期";
+            }
+            else if(remainingDays === 0){
+                remainingDaysElement.textContent = "今天截止";
+            }
+            else{
+                remainingDaysElement.textContent = `還有 ${remainingDays} 天`;
+            }
+            remainingDaysElement.style.color = "red";
         }
         else {
             remainingDaysElement.textContent = `已逾期 ${Math.abs(remainingDays)} 天`;

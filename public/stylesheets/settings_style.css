@@ -8,9 +8,9 @@ body {
 
 /* 頁面標題 */
 .navbar {
+    padding: 20px 40px;
     background-color: #354B75;
     color: white;
-    padding: 20px 40px;
 }
 
 .navbar h1 {
@@ -21,18 +21,25 @@ body {
 nav {
     display: flex;
     align-items: center;
-    gap: 25px;
+    gap: 30px;
     padding: 15px 40px;
-    background-color: white;
+    background-color: #E3E9F3;
 }
 
 nav a {
     color: #354B75;
     text-decoration: none;
+    font-weight: bold;
 }
 
 nav button {
     margin-left: auto;
+    padding: 8px 18px;
+    border: none;
+    border-radius: 6px;
+    background-color: #354B75;
+    color: white;
+    cursor: pointer;
 }
 
 /* 設定頁面 */

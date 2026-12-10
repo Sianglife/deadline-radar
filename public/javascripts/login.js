@@ -11,8 +11,5 @@ loginForm.addEventListener('submit', function(event){
         password: password
     };
 
-    console.log("登入表單已送出");
-    console.log("Email:", email);
-
     alert("待完成");
 });

@@ -1,4 +1,16 @@
 /* 行事曆頁面 */
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background-color: #F4F5F9;
+    color: #333333;
+}
+
 .navbar {
     padding: 20px 40px;
     background-color: #354B75;
