@@ -21,9 +21,18 @@ npm run start
 文件由 `swagger-jsdoc` 組合 `docs/openapi/*.yaml`，並透過 `swagger-ui-express` 顯示。新增或修改路由時，同步更新對應 YAML；共用資料結構與錯誤回應放在 `schemas.yaml`。
 文件路由不要求登入；Try it out 會實際讀寫 API 資料。正式環境的 Session Cookie 需要 HTTPS。
 
+## Render 部署
+
+正式環境請設定 `NODE_ENV=production`，並將 `APP_ORIGIN` 設為網站對外的 HTTPS origin（例如 `https://deadline-radar.onrender.com`，不含路徑），供登入與登出的來源檢查使用。
+
+Render 在代理端終止 HTTPS，再透過 HTTP 轉送給 Express。在`production` 環境設定 `trust proxy=1`，信任最靠近應用程式的代理提供的 `X-Forwarded-Proto`，讓 HTTPS 登入能發出帶有 `Secure` 的 Session Cookie。
+目前的設計為適用 Render 的部署環境，若換其他部署平臺，須依照流程再修改信任範圍。
+
 ## 測試
 
 執行 `npm test` 可跑完整測試，涵蓋四組路由的正常流程、輸入驗證、未登入與跨帳號權限、密碼處理、截止時間、500 回應、刪課交易回滾及啟動流程。
+
+執行 `node --test test/proxy-login.test.js` 可驗證正式環境的 HTTPS 代理登入會發出 Secure Cookie，並能攜帶 Cookie 存取 `/user`；也涵蓋正式環境 HTTP 不發出 Cookie，以及本機 HTTP 登入。
 
 執行 `npm run docs:check` 可驗證 OpenAPI 規格、全部 14 個端點的文件覆蓋、文件頁面與靜態資源，以及實際 HTTP／Cookie 登入登出流程。
 

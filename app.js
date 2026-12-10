@@ -19,6 +19,11 @@ var courseRouter = require('./routes/course');
 
 var app = express();
 
+if (process.env.NODE_ENV === 'production') {
+  // Render terminates HTTPS and forwards HTTP; trust only the nearest proxy.
+  app.set('trust proxy', 1);
+}
+
 // Documentation does not require a database session.
 app.use('/docs', require('./docs'));
 
