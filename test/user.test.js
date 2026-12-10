@@ -110,9 +110,13 @@ test('login validates fields and password byte length before accessing data', as
 test('login handles unknown users, incorrect passwords and successful authentication', async () => {
     const passwdHash = await bcrypt.hash(' padded password ', 4);
     const h = fixture({ users: [{ _id: new ObjectId(), email: alice, passwdHash }] });
-    assert.equal((await h.request('user', 'post', '/login/', { email: bob, password: 'wrong' }, {}, originHeaders)).statusCode, 404);
     const anonymous = {};
-    assert.equal((await h.request('user', 'post', '/login/', { email: alice, password: 'padded password' }, anonymous, originHeaders)).statusCode, 403);
+    const unknownUser = await h.request('user', 'post', '/login/', { email: bob, password: 'wrong' }, anonymous, originHeaders);
+    const wrongPassword = await h.request('user', 'post', '/login/', { email: alice, password: 'padded password' }, anonymous, originHeaders);
+    for (const failure of [unknownUser, wrongPassword]) {
+        assert.equal(failure.statusCode, 403);
+        assert.deepEqual(failure.body, { message: 'login failed' });
+    }
     assert.deepEqual(anonymous, {});
     let saved = false;
     anonymous.save = callback => setImmediate(() => {

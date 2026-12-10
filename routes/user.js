@@ -143,8 +143,8 @@ router.post('/login/', accountOrigin, async (req, res) => {
         })
 
         if (!userData) {
-            return res.status(404).json({
-                message: 'user not found',
+            return res.status(403).json({
+                message: 'login failed',
             });
         }
 

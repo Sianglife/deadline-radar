@@ -81,7 +81,7 @@ test('documented validation and authorization error examples match actual route 
         ['user', 'post', '/login/', { email: alice, password: '' }, 400, {}],
         ['user', 'post', '/login/', { email: alice, password: 'a'.repeat(73) }, 400, {}],
         ['user', 'post', '/login/', { email: alice, password: '😀'.repeat(19) }, 400, {}],
-        ['user', 'post', '/login/', { email: bob, password: 'password' }, 404, {}],
+        ['user', 'post', '/login/', { email: bob, password: 'password' }, 403, {}],
         ['user', 'post', '/login/', signup, 401, loggedIn(alice)],
         ['user', 'post', '/login/', signup, 403, {}, { Origin: 'https://attacker.example' }],
         ['user', 'get', '/user', undefined, 403, {}],

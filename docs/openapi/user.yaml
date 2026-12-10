@@ -121,7 +121,7 @@ paths:
               example:
                 message: Cannot login again when logged in
         "403":
-          description: 請求來源不符、無效或缺少，伺服器未設定有效的 APP_ORIGIN，或帳號存在但密碼比對失敗。來源驗證失敗時不會查詢帳號或建立登入 Session。
+          description: 請求來源不符、無效或缺少，伺服器未設定有效的 APP_ORIGIN，或帳號不存在或密碼比對失敗。來源驗證失敗時不會查詢帳號或建立登入 Session。
           content:
             application/json:
               schema:
@@ -133,8 +133,6 @@ paths:
                 invalidCredentials:
                   value:
                     message: login failed
-        "404":
-          $ref: "#/components/responses/UserNotFound"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
