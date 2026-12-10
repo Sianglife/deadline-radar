@@ -1,10 +1,7 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const { createRequire } = require('node:module');
-const path = require('node:path');
 const test = require('node:test');
-const vm = require('node:vm');
-const session = require('express-session');
+const { MongoStore } = require('connect-mongo');
+const loadSessionStore = require('../test-support/session-store');
 
 function deferred() {
     let resolve, reject;
@@ -14,107 +11,96 @@ function deferred() {
 
 const settle = () => new Promise(setImmediate);
 
-function loadSessionStore(factory) {
-    const filename = path.resolve(__dirname, '../lib/session-store.js');
-    const module = { exports: {} };
-    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
-        module,
-        process: { env: { MONGO_URI: 'mongodb://isolated-test' } },
-        require(name) {
-            if (name === 'express-session') return session;
-            assert.equal(name, 'connect-mongodb-session');
-            return factory;
-        },
-    }, { filename });
-    return module.exports;
-}
-
 function createStore({ closeError } = {}) {
-    const initialization = deferred();
-    const state = { instances: 0, closes: 0 };
-    const api = loadSessionStore(connect => {
-        assert.equal(connect, session);
-        return class Store {
-            constructor(options) {
-                state.instances++;
-                assert.equal(options.uri, 'mongodb://isolated-test');
-                assert.equal(options.databaseName, 'session');
-                state.store = this;
-                this.initialConnectionPromise = initialization.promise;
-                this.client = { async close() {
-                    state.closes++;
-                    if (closeError) throw closeError;
+    const connection = deferred(), index = deferred();
+    const state = { instances: 0, closes: 0, indexCalls: 0 };
+    class MongoClient {
+        constructor(uri) {
+            state.instances++;
+            assert.equal(uri, 'mongodb://isolated-test');
+        }
+        connect() { return connection.promise; }
+        db(name) {
+            assert.equal(name, 'session');
+            return { collection(name) {
+                assert.equal(name, 'sessions');
+                return { createIndex(keys, options) {
+                    assert.equal(keys.expires, 1);
+                    assert.equal(options.expireAfterSeconds, 0);
+                    state.indexCalls++;
+                    return index.promise;
                 } };
-            }
-        };
-    });
-    return { api, initialization, state };
+            } };
+        }
+        async close() {
+            state.closes++;
+            if (closeError) throw closeError;
+        }
+    }
+    const api = loadSessionStore(MongoClient);
+    return { api, connection, index, state };
 }
 
-test('the shared store waits for initialization and does not create another client when awaited twice', async () => {
+test('connect-mongo readiness waits for connection and TTL index using a single session client', async () => {
     const h = createStore();
     let ready = false;
     const waiting = h.api.waitUntilReady().then(() => { ready = true; });
     await settle();
     assert.equal(ready, false);
-    assert.equal(h.api.store, h.state.store);
-    h.initialization.resolve();
+    assert.ok(h.api.store instanceof MongoStore);
+    assert.equal(h.state.indexCalls, 0);
+    h.connection.resolve();
+    await settle();
+    assert.equal(h.state.indexCalls, 1);
+    assert.equal(ready, false);
+    h.index.resolve();
     await waiting;
     await h.api.waitUntilReady();
     assert.equal(ready, true);
     assert.equal(h.state.instances, 1);
-});
-
-test('initialization rejection is handled immediately and its original error remains observable by startup', async () => {
-    const h = createStore();
-    const error = new Error('session initialization failed');
-    h.initialization.reject(error);
-    // Waiting a turn before calling waitUntilReady exposes any unhandled rejection.
-    await settle();
-    await assert.rejects(h.api.waitUntilReady(), actual => actual === error);
+    assert.equal(h.state.indexCalls, 1);
     await h.api.close();
     assert.equal(h.state.closes, 1);
 });
 
-test('closing during initialization waits before releasing the Session Store client', async () => {
-    const h = createStore();
-    const closing = h.api.close();
-    await settle();
-    assert.equal(h.state.closes, 0);
-    h.initialization.resolve();
-    await closing;
-    assert.equal(h.state.closes, 1);
-});
+for (const stage of ['connection', 'TTL index']) {
+    test(`${stage} rejection is handled immediately and the failed session client is still closed`, async () => {
+        const h = createStore();
+        const error = new Error(`${stage} initialization failed`);
+        if (stage === 'connection') h.connection.reject(error);
+        else {
+            h.connection.resolve();
+            await settle();
+            h.index.reject(error);
+        }
+        // Expose unhandled rejections before startup observes the failure.
+        await settle();
+        await assert.rejects(h.api.waitUntilReady(), actual => actual === error);
+        await h.api.close();
+        assert.equal(h.state.closes, 1);
+    });
 
-test('Session Store close failures propagate to the shutdown handler', async () => {
+    test(`closing during ${stage} initialization waits before releasing the session client`, async () => {
+        const h = createStore();
+        if (stage === 'TTL index') {
+            h.connection.resolve();
+            await settle();
+        }
+        const closing = h.api.close();
+        await settle();
+        assert.equal(h.state.closes, 0);
+        h.connection.resolve();
+        h.index.resolve();
+        await closing;
+        assert.equal(h.state.closes, 1);
+    });
+}
+
+test('connect-mongo close failures propagate to the shutdown handler', async () => {
     const error = new Error('session client close failed');
     const h = createStore({ closeError: error });
-    h.initialization.resolve();
+    h.connection.resolve();
+    h.index.resolve();
     await assert.rejects(h.api.close(), actual => actual === error);
     assert.equal(h.state.closes, 1);
 });
-
-for (const stage of ['connection', 'TTL index']) {
-    test(`the installed MongoStore's ${stage} failure is caught and its client can still be closed`, async () => {
-        const error = new Error(`simulated ${stage} failure`);
-        let closes = 0;
-        class MongoClient {
-            async connect() { if (stage === 'connection') throw error; return this; }
-            db() { return { collection: () => ({ async createIndex() { throw error; } }) }; }
-            async close() { closes++; }
-        }
-        const filename = require.resolve('connect-mongodb-session');
-        const localRequire = createRequire(filename);
-        const vendor = { exports: {} };
-        vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
-            module: vendor,
-            process,
-            require: name => name === 'mongodb' ? { MongoClient } : localRequire(name),
-        }, { filename });
-        const api = loadSessionStore(vendor.exports);
-        await settle();
-        await assert.rejects(api.waitUntilReady(), actual => actual.message.includes(error.message));
-        await api.close();
-        assert.equal(closes, 1);
-    });
-}

@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
-    "connect-mongodb-session": "^5.0.0",
+    "connect-mongo": "^6.0.0",
     "cookie-parser": "~1.4.4",
     "debug": "~2.6.9",
     "dotenv": "^18.0.10",

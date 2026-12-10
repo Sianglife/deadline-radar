@@ -1,8 +1,12 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
+const { createRequire } = require('node:module');
 const test = require('node:test');
+const bcrypt = require('bcrypt');
 const { MongoClient } = require('mongodb');
-const { alice, bob, fixture, barrier, ObjectId } = require('../test-support/fixture');
+const { alice, bob, fixture, barrier, httpClient, ObjectId } = require('../test-support/fixture');
+const loadSessionStore = require('../test-support/session-store');
+const { sign } = createRequire(require.resolve('express-session'))('cookie-signature');
 
 test('MongoDB replica-set integration', { skip: !process.env.TEST_MONGO_URI, timeout: 60000 }, async t => {
     // Deliberately do not load .env or use the application's MONGO_URI/database.
@@ -25,6 +29,70 @@ test('MongoDB replica-set integration', { skip: !process.env.TEST_MONGO_URI, tim
     db = client.db(name);
     await db.collection('users').createIndex({ email: 1 }, { unique: true });
     const connection = { client, mongo_db_name: name };
+
+    await t.test('connect-mongo preserves legacy sessions and persists HTTP login/logout with a TTL index', async t => {
+        let closes = 0;
+        class SessionClient {
+            constructor(uri) {
+                this.native = new MongoClient(uri, { serverSelectionTimeoutMS: 5000, socketTimeoutMS: 10000 });
+            }
+            connect() { return this.native.connect(); }
+            db(databaseName) {
+                // Keep the production database name assertion without touching it.
+                assert.equal(databaseName, 'session');
+                return this.native.db(name);
+            }
+            close() { closes++; return this.native.close(); }
+        }
+        const managed = loadSessionStore(SessionClient, process.env.TEST_MONGO_URI);
+        t.after(async () => {
+            await managed.close();
+            assert.equal(closes, 1);
+        });
+        await managed.waitUntilReady();
+        const sessions = db.collection('sessions');
+        const ttl = (await sessions.indexes()).find(index => index.key.expires === 1);
+        assert.ok(ttl);
+        assert.equal(ttl.expireAfterSeconds, 0);
+
+        const email = 'session-owner@example.com';
+        const password = 'session-integration-password';
+        await db.collection('users').insertOne({ email, passwdHash: await bcrypt.hash(password, 4) });
+        const id = randomUUID(), expires = new Date(Date.now() + 86400000);
+        // This is the document shape previously written by connect-mongodb-session.
+        await sessions.insertOne({ _id: id, expires, session: {
+            isLogin: true, userId: email,
+            cookie: { originalMaxAge: 86400000, expires, path: '/', httpOnly: true, sameSite: 'lax' },
+        } });
+        const oldCookie = `session=${encodeURIComponent(`s:${sign(id, 'isolated-test-secret')}`)}`;
+        const h = fixture(undefined, {}, connection);
+        const browser = await httpClient(t, h.app({ sessionStore: managed.store }));
+        const legacyUser = await browser.request('/user', { headers: { Cookie: oldCookie } });
+        assert.equal(legacyUser.status, 200);
+        assert.equal(legacyUser.body.userData.email, email);
+        const headers = { Origin: 'http://localhost:3000' };
+        assert.equal((await browser.request('/logout/', {
+            method: 'POST', headers: { ...headers, Cookie: oldCookie },
+        })).status, 200);
+        assert.equal(await sessions.countDocuments({ _id: id }), 0);
+        assert.equal((await browser.request('/user', { headers: { Cookie: oldCookie } })).status, 403);
+
+        const login = await browser.request('/login/', { method: 'POST', headers, body: { email, password } });
+        assert.equal(login.status, 200);
+        assert.ok(login.headers.get('set-cookie'));
+        const persisted = await sessions.findOne({ 'session.userId': email });
+        assert.ok(persisted);
+        assert.equal(typeof persisted.session, 'object');
+        assert.equal(persisted.session.isLogin, true);
+        assert.ok(persisted.expires instanceof Date);
+        assert.ok(persisted.expires > new Date());
+        assert.equal((await browser.request('/user')).body.userData.email, email);
+        const loginCookie = browser.cookie();
+        assert.equal((await browser.request('/logout/', { method: 'POST', headers })).status, 200);
+        assert.equal(await sessions.countDocuments({ _id: persisted._id }), 0);
+        assert.equal((await browser.request('/user', { headers: { Cookie: loginCookie } })).status, 403);
+        assert.deepEqual(h.logs, []);
+    });
 
     function interceptedConnection(intercept) {
         return { mongo_db_name: name, client: {
