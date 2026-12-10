@@ -1,0 +1,344 @@
+[
+  {
+    "_id": {
+      "$oid": "dec2026000000000000000c8"
+    },
+    "title": "Assignment 02",
+    "endTime": {
+      "$date": "2026-12-08T15:59:00.000Z"
+    },
+    "course_id": {
+      "$oid": "dec202600000000000000064"
+    },
+    "description": "",
+    "type": "homework",
+    "owner": "demo1@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec2026000000000000000c9"
+    },
+    "title": "期末專題",
+    "endTime": {
+      "$date": "2026-12-19T15:59:00.000Z"
+    },
+    "course_id": {
+      "$oid": "dec202600000000000000064"
+    },
+    "description": "完成並確認繳交內容",
+    "type": "homework",
+    "owner": "demo1@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec2026000000000000000ca"
+    },
+    "title": "期末專題報告",
+    "endTime": {
+      "$date": "2026-12-17T15:59:00.000Z"
+    },
+    "course_id": {
+      "$oid": "dec202600000000000000065"
+    },
+    "description": "完成並確認繳交內容",
+    "type": "homework",
+    "owner": "demo1@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec2026000000000000000cb"
+    },
+    "title": "期末考",
+    "endTime": {
+      "$date": "2026-12-17T01:00:00.000Z"
+    },
+    "course_id": {
+      "$oid": "dec202600000000000000065"
+    },
+    "description": "",
+    "type": "test",
+    "owner": "demo1@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec2026000000000000000cc"
+    },
+    "title": "HW_Lab2",
+    "endTime": {
+      "$date": "2026-12-27T15:59:00.000Z"
+    },
+    "course_id": {
+      "$oid": "dec202600000000000000066"
+    },
+    "description": "完成並確認繳交內容",
+    "type": "homework",
+    "owner": "demo1@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec2026000000000000000cd"
+    },
+    "title": "期末考",
+    "endTime": {
+      "$date": "2026-12-28T01:00:00.000Z"
+    },
+    "course_id": {
+      "$oid": "dec202600000000000000066"
+    },
+    "description": "複習課程內容",
+    "type": "test",
+    "owner": "demo1@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec2026000000000000000ce"
+    },
+    "title": "Homework 03",
+    "endTime": {
+      "$date": "2026-12-05T15:59:00.000Z"
+    },
+    "course_id": {
+      "$oid": "dec202600000000000000067"
+    },
+    "description": "",
+    "type": "homework",
+    "owner": "demo2@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec2026000000000000000cf"
+    },
+    "title": "期末專題",
+    "endTime": {
+      "$date": "2026-12-21T15:59:00.000Z"
+    },
+    "course_id": {
+      "$oid": "dec202600000000000000067"
+    },
+    "description": "完成並確認繳交內容",
+    "type": "homework",
+    "owner": "demo2@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec2026000000000000000d0"
+    },
+    "title": "章節練習",
+    "endTime": {
+      "$date": "2026-12-07T15:59:00.000Z"
+    },
+    "course_id": {
+      "$oid": "dec202600000000000000068"
+    },
+    "description": "完成並確認繳交內容",
+    "type": "homework",
+    "owner": "demo2@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec2026000000000000000d1"
+    },
+    "title": "期末考",
+    "endTime": {
+      "$date": "2026-12-24T01:00:00.000Z"
+    },
+    "course_id": {
+      "$oid": "dec202600000000000000068"
+    },
+    "description": "",
+    "type": "test",
+    "owner": "demo2@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec2026000000000000000d2"
+    },
+    "title": "JavaScript 作業",
+    "endTime": {
+      "$date": "2026-12-10T15:59:00.000Z"
+    },
+    "course_id": {
+      "$oid": "dec202600000000000000069"
+    },
+    "description": "完成並確認繳交內容",
+    "type": "homework",
+    "owner": "demo2@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec2026000000000000000d3"
+    },
+    "title": "期末專題",
+    "endTime": {
+      "$date": "2026-12-19T15:59:00.000Z"
+    },
+    "course_id": {
+      "$oid": "dec202600000000000000069"
+    },
+    "description": "完成並確認繳交內容",
+    "type": "homework",
+    "owner": "demo2@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec2026000000000000000d4"
+    },
+    "title": "電路設計作業",
+    "endTime": {
+      "$date": "2026-12-07T15:59:00.000Z"
+    },
+    "course_id": {
+      "$oid": "dec20260000000000000006a"
+    },
+    "description": "",
+    "type": "homework",
+    "owner": "demo3@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec2026000000000000000d5"
+    },
+    "title": "期末考",
+    "endTime": {
+      "$date": "2026-12-22T01:00:00.000Z"
+    },
+    "course_id": {
+      "$oid": "dec20260000000000000006a"
+    },
+    "description": "複習課程內容",
+    "type": "test",
+    "owner": "demo3@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec2026000000000000000d6"
+    },
+    "title": "Homework 03",
+    "endTime": {
+      "$date": "2026-12-04T15:59:00.000Z"
+    },
+    "course_id": {
+      "$oid": "dec20260000000000000006b"
+    },
+    "description": "完成並確認繳交內容",
+    "type": "homework",
+    "owner": "demo3@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec2026000000000000000d7"
+    },
+    "title": "期末考",
+    "endTime": {
+      "$date": "2026-12-23T01:00:00.000Z"
+    },
+    "course_id": {
+      "$oid": "dec20260000000000000006b"
+    },
+    "description": "",
+    "type": "test",
+    "owner": "demo3@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec2026000000000000000d8"
+    },
+    "title": "需求分析報告",
+    "endTime": {
+      "$date": "2026-12-07T15:59:00.000Z"
+    },
+    "course_id": {
+      "$oid": "dec20260000000000000006c"
+    },
+    "description": "完成並確認繳交內容",
+    "type": "homework",
+    "owner": "demo3@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  },
+  {
+    "_id": {
+      "$oid": "dec2026000000000000000d9"
+    },
+    "title": "期末專題",
+    "endTime": {
+      "$date": "2026-12-21T15:59:00.000Z"
+    },
+    "course_id": {
+      "$oid": "dec20260000000000000006c"
+    },
+    "description": "完成並確認繳交內容",
+    "type": "homework",
+    "owner": "demo3@example.com",
+    "createAt": {
+      "$date": "2026-12-01T00:00:00.000Z"
+    },
+    "updateAt": null
+  }
+]

@@ -1,0 +1,71 @@
+
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>Deadline Radar 匯入預覽</title>
+
+    <style>
+        body {
+            max-width: 850px;
+            margin: 40px auto;
+            padding: 16px;
+            font: 16px system-ui;
+        }
+
+        li {
+            padding: 12px;
+            border-bottom: 1px solid #ddd;
+        }
+
+        button {
+            padding: 10px;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Deadline Radar｜匯入預覽</h1>
+
+    <p>本機測試頁面，不會寫入資料庫</p>
+
+    <textarea id="payload" hidden></textarea>
+
+    <p id="status">等待擴充功能傳入資料</p>
+    <ul id="list"></ul>
+
+    <script>
+        document.getElementById('payload').addEventListener('input', e => {
+            const list = document.getElementById('list');
+            list.replaceChildren();
+
+            try {
+                const items = JSON.parse(e.target.value);
+
+                if (!Array.isArray(items)) {
+                    throw Error('格式錯誤');
+                }
+
+                for (const x of items) {
+                    const li = document.createElement('li');
+
+                    const deadline = new Date(x.end_time).toLocaleString(
+                        'zh-TW',
+                        { timeZone: 'Asia/Taipei' }
+                    );
+
+                    li.textContent = `${x.course_name}｜${x.title}｜${deadline}`;
+                    list.append(li);
+                }
+
+                document.getElementById('status').textContent =
+                    `成功接收 ${items.length} 筆作業`;
+
+            } catch (err) {
+                document.getElementById('status').textContent =
+                    err.message;
+            }
+        });
+    </script>
+</body>
+</html>
