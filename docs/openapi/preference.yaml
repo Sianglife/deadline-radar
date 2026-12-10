@@ -2,7 +2,7 @@ paths:
   /prefer/countdown/:
     post:
       summary: 修改倒數設定
-      description: 需要登入。以 JSON 或平面表單傳入 `new_countdown`，只修改目前使用者並記錄 updateAt；數值規則請參考欄位說明。
+      description: 修改目前登入使用者的倒數設定，單位為天。
       tags:
         - Preference
       operationId: updateCountdown
@@ -48,7 +48,7 @@ paths:
   /prefer/name/:
     post:
       summary: 修改顯示名稱
-      description: 需要登入。以 JSON 或平面表單傳入 `new_name`，只修改目前使用者並記錄 updateAt。名稱至少須包含一個非空白字元，儲存前會移除前後空白。
+      description: 修改目前登入使用者的顯示名稱。
       tags:
         - Preference
       operationId: updateName

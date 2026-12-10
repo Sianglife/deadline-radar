@@ -2,7 +2,7 @@ paths:
   /signup/:
     post:
       summary: 註冊帳號
-      description: 以 JSON 或平面表單傳入 `email`、`password`、`name` 與 `preference`。請在未登入狀態下呼叫；註冊成功不會自動登入，也不會設定登入 Cookie。
+      description: 建立帳號與初始倒數設定（單位為天）；註冊後需另行登入。
       tags:
         - User
       operationId: signup
@@ -64,7 +64,7 @@ paths:
   /login/:
     post:
       summary: 登入帳號
-      description: 以 JSON 或平面表單傳入 `email` 與 `password`。Origin 必須符合 APP_ORIGIN；僅在未提供 Origin 時，以 Referer 的來源補驗，來源不符、無效或缺少皆回傳 403。開發環境的 APP_ORIGIN 預設為 http://localhost:3000，正式環境須明確設定。請在未登入狀態下呼叫；Session 儲存完成後才回覆成功並以 Cookie 識別使用者。儲存失敗回傳 500 ServerError。
+      description: 驗證帳號密碼並建立登入 Session。請在未登入狀態下呼叫，請求來源須符合 APP_ORIGIN。
       tags:
         - User
       operationId: login
@@ -144,7 +144,7 @@ paths:
   /logout/:
     post:
       summary: 登出帳號
-      description: 不需傳入請求內容，可在已登入或未登入狀態下呼叫。Origin 必須符合 APP_ORIGIN；僅在未提供 Origin 時，以 Referer 的來源補驗，來源不符、無效或缺少皆回傳 403。瀏覽器會自動提供來源標頭。開發環境的 APP_ORIGIN 預設為 http://localhost:3000，正式環境須明確設定。成功時銷毀伺服器端 Session 並清除 Cookie，舊的 Session Cookie 隨即失效。GET /logout/ 回傳 404。
+      description: 銷毀登入 Session 並清除 Cookie，可在已登入或未登入狀態下呼叫；請求來源須符合 APP_ORIGIN。
       tags:
         - User
       operationId: logout
@@ -188,7 +188,7 @@ paths:
   /user:
     get:
       summary: 查詢使用者資料
-      description: 需要登入，不需傳入請求內容。只回傳目前使用者的公開欄位，不包含 _id 或密碼雜湊；Session 對應的使用者已不存在時仍回傳 200，userData 為 null。
+      description: 取得目前登入使用者的公開資料，不包含密碼雜湊。
       tags:
         - User
       operationId: getUser

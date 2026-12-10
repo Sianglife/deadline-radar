@@ -2,7 +2,7 @@ paths:
   /task/:
     get:
       summary: 查詢任務清單
-      description: 需要登入，不需傳入請求內容。
+      description: 取得目前登入使用者的所有任務。
       tags:
         - Task
       operationId: listTasks
@@ -30,7 +30,7 @@ paths:
           $ref: "#/components/responses/ServerError"
     patch:
       summary: 修改任務
-      description: 需要登入。以 JSON 或平面表單傳入自己的 `task_id`，以及至少一個要修改的欄位。可修改 `title`、`endTime`、`course_id`、`description` 與 `type`，未傳入的欄位保留原值。若修改 course_id，目標課程必須屬於自己，且透過交易與刪課協調併發；若刪課先提交，回傳 400 course_id not found。修改 course_id 需要支援交易的 MongoDB replica set 或 sharded cluster。endTime 須符合含時區的截止時間格式；更新時會記錄 updateAt。
+      description: 修改目前登入使用者所擁有任務的指定欄位，未提供的欄位保留原值；移入的課程須屬於自己。
       tags:
         - Task
       operationId: updateTask
@@ -105,7 +105,7 @@ paths:
           $ref: "#/components/responses/ServerError"
     delete:
       summary: 刪除任務
-      description: 需要登入。以 JSON 或平面表單傳入自己的 `task_id`；不會刪除任務所屬的課程。
+      description: 刪除目前登入使用者所擁有的任務，保留所屬課程。
       tags:
         - Task
       operationId: deleteTask
@@ -151,7 +151,7 @@ paths:
   /task/add:
     post:
       summary: 新增任務
-      description: 需要登入。以 JSON 或平面表單傳入 `title`、`endTime`、`course_id` 與 `type`，可選填 `description`。course_id 必須是自己的課程；endTime 須包含秒數與時區，且日期時間必須實際存在。新增會透過交易與刪課協調併發；若刪課先提交，回傳 400 course_id not found。需要支援交易的 MongoDB replica set 或 sharded cluster，交易提交成功後才回傳 task_id。
+      description: 在目前登入使用者所擁有的課程下建立任務，設定標題、截止時間與類型，並可附加說明。
       tags:
         - Task
       operationId: createTask

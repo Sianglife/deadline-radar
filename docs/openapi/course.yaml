@@ -2,7 +2,7 @@ paths:
   /course/:
     get:
       summary: 查詢課程清單
-      description: 需要登入，不需傳入請求內容。
+      description: 取得目前登入使用者的所有課程。
       tags:
         - Course
       operationId: listCourses
@@ -30,7 +30,7 @@ paths:
           $ref: "#/components/responses/ServerError"
     patch:
       summary: 修改課程名稱
-      description: 需要登入。以 JSON 或平面表單傳入自己的 `course_id` 與新的 `course_name`；更新時會記錄 updateAt。
+      description: 修改目前登入使用者所擁有課程的名稱。
       tags:
         - Course
       operationId: updateCourse
@@ -80,10 +80,7 @@ paths:
           $ref: "#/components/responses/ServerError"
     delete:
       summary: 刪除課程
-      description: |
-        需要登入。以 JSON 或平面表單傳入自己的 `course_id`。會在同一交易內刪除課程及該課程下自己的任務，提交成功後才回傳 200；任一步驟失敗會回滾。此功能需要支援交易的 MongoDB replica set 或 sharded cluster。
-
-        課程不存在或不屬於目前使用者時回傳 404。同時新增或移入任務時，會透過目標課程的寫入與刪課協調：任務先提交則一併刪除；刪課先提交則新增／移入回傳 400 course_id not found。
+      description: 刪除目前登入使用者所擁有的課程，並一併刪除該課程下自己的任務。
       tags:
         - Course
       operationId: deleteCourse
@@ -129,7 +126,7 @@ paths:
   /course/new/:
     post:
       summary: 新增課程
-      description: 需要登入。以 JSON 或平面表單傳入 `course_name`，課程擁有者取自目前 Session；成功時回傳供新增任務使用的 course_id。
+      description: 為目前登入使用者建立課程，供後續新增任務使用。
       tags:
         - Course
       operationId: createCourse
