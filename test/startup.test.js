@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { initializeDatabase } = require('../lib/initialize-database');
 
 function deferred() {
     let resolve, reject;
@@ -13,12 +14,16 @@ function deferred() {
 
 const settle = () => new Promise(setImmediate);
 
-function startServer({ env = {}, httpCloseError, databaseCloseError, sessionCloseError, sessionPending = false } = {}) {
+function startServer({ env = {}, httpCloseError, databaseCloseError, sessionCloseError, sessionPending = false, pingPending = false, historyPending = false } = {}) {
     const connection = deferred();
     const index = deferred();
     const sessionReady = deferred();
+    const ping = deferred();
+    const historyIndexes = deferred();
     if (!sessionPending) sessionReady.resolve();
-    const state = { indexCalls: 0, listenCalls: 0, closeCalls: 0, sessionCloseCalls: 0, httpCloseCalls: 0, errors: [], exits: [], events: [] };
+    if (!pingPending) ping.resolve();
+    if (!historyPending) historyIndexes.resolve();
+    const state = { indexCalls: 0, pingCalls: 0, historyIndexCalls: 0, listenCalls: 0, closeCalls: 0, sessionCloseCalls: 0, httpCloseCalls: 0, errors: [], exits: [], events: [] };
     const server = new EventEmitter();
     server.listening = false;
     server.listen = port => { state.port = port; state.listenCalls++; server.listening = true; server.emit('listening'); };
@@ -37,7 +42,18 @@ function startServer({ env = {}, httpCloseError, databaseCloseError, sessionClos
         db(name) {
             assert.equal(name, 'test-database');
             return {
+                command(command) {
+                    assert.equal(command.ping, 1);
+                    state.pingCalls++;
+                    return ping.promise;
+                },
                 collection(name) {
+                    if (name === 'notify-history') {
+                        return { createIndexes() {
+                            state.historyIndexCalls++;
+                            return historyIndexes.promise;
+                        } };
+                    }
                     assert.equal(name, 'users');
                     return {
                         createIndex(keys, options) {
@@ -61,6 +77,7 @@ function startServer({ env = {}, httpCloseError, databaseCloseError, sessionClos
         debug: () => () => {},
         http: { createServer: () => server },
         '../lib/db': { client, mongo_db_name: 'test-database' },
+        '../lib/initialize-database': { initializeDatabase },
         '../lib/session-store': {
             waitUntilReady: () => sessionReady.promise,
             async close() {
@@ -81,7 +98,7 @@ function startServer({ env = {}, httpCloseError, databaseCloseError, sessionClos
         setTimeout: callback => { state.timeout = callback; return { unref() {} }; },
         clearTimeout() { state.timeout = null; },
     }, { filename });
-    return { connection, index, sessionReady, state, process: processStub, server };
+    return { connection, index, ping, historyIndexes, sessionReady, state, process: processStub, server };
 }
 
 test('server waits for both connection and email unique index before listening', async () => {
@@ -311,4 +328,63 @@ test('both client close failures are recorded without skipping either close atte
     assert.deepEqual(h.state.errors.map(args => args[1]), [databaseError, sessionError]);
     assert.equal(h.process.exitCode, 1);
     assert.equal(h.state.timeout, null);
+});
+
+test('startup waits for ping before creating indexes or accepting HTTP', async () => {
+    const h = startServer({ pingPending: true });
+    h.connection.resolve();
+    h.index.resolve();
+    await settle();
+    assert.equal(h.state.pingCalls, 1);
+    assert.equal(h.state.indexCalls, 0);
+    assert.equal(h.state.listenCalls, 0);
+    h.ping.resolve();
+    await settle();
+    assert.equal(h.state.historyIndexCalls, 1);
+    assert.equal(h.state.listenCalls, 1);
+});
+
+test('startup waits for notify-history indexes after the email index', async () => {
+    const h = startServer({ historyPending: true });
+    h.connection.resolve();
+    h.index.resolve();
+    await settle();
+    assert.equal(h.state.historyIndexCalls, 1);
+    assert.equal(h.state.listenCalls, 0);
+    h.historyIndexes.resolve();
+    await settle();
+    assert.equal(h.state.listenCalls, 1);
+});
+
+for (const stage of ['ping', 'historyIndexes']) {
+    test(`${stage} failure prevents listening and releases both MongoDB clients`, async () => {
+        const h = startServer({ pingPending: true, historyPending: true });
+        const error = new Error(`${stage} failed`);
+        h.connection.resolve();
+        h.index.resolve();
+        await settle();
+        if (stage === 'ping') h.ping.reject(error);
+        else { h.ping.resolve(); await settle(); h.historyIndexes.reject(error); }
+        await settle();
+        assert.equal(h.state.listenCalls, 0);
+        assert.equal(h.state.closeCalls, 1);
+        assert.equal(h.state.sessionCloseCalls, 1);
+        assert.equal(h.process.exitCode, 1);
+    });
+}
+
+test('shutdown during notify-history initialization waits and never starts HTTP', async () => {
+    const h = startServer({ historyPending: true });
+    h.connection.resolve();
+    h.index.resolve();
+    await settle();
+    h.process.emit('SIGTERM');
+    await settle();
+    assert.equal(h.state.closeCalls, 0);
+    assert.equal(h.state.sessionCloseCalls, 0);
+    h.historyIndexes.resolve();
+    await settle();
+    assert.equal(h.state.listenCalls, 0);
+    assert.equal(h.state.closeCalls, 1);
+    assert.equal(h.state.sessionCloseCalls, 1);
 });

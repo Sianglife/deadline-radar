@@ -20,6 +20,7 @@
     "http-errors": "~1.6.3",
     "mongodb": "^7.10.0",
     "morgan": "^1.12.1",
+    "resend": "^6.43.1",
     "swagger-jsdoc": "6.2.8",
     "swagger-ui-express": "^5.0.1"
   },

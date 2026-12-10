@@ -21,6 +21,10 @@ npm ci
 | `SESSION_SECRET` | 必填，固定保存的隨機密鑰；可用下方指令產生。 |
 | `MONGO_DB_NAME` | 主要資料庫名稱，未設定時預設為 `deadline_radar`；Session 固定存於 `session.sessions`。 |
 | `APP_ORIGIN` | 允許登入與登出的來源，格式為 scheme + host + port，不含路徑；開發環境未設定時預設為 `http://localhost:3000`，正式環境必填。 |
+| `TEST_MONGO_URI` | 可選的專用整合測試連線，可設定於 `.env`；測試另建隨機資料庫，不使用 `MONGO_DB_NAME`。 |
+| `CRON_SECRET` | 預留給後續 GitHub Actions 提醒 API 的認證，第一步啟動不要求填入。 |
+| `RESEND_API_KEY` | 預留給後續 Resend 寄送服務，僅保留於後端。 |
+| `RESEND_FROM` | 預留給後續提醒信的寄件人名稱與地址。 |
 
 產生 `SESSION_SECRET` 後，將輸出填入 `.env`，後續啟動沿用同一值：
 
@@ -36,7 +40,11 @@ npm run start
 
 預設執行於 [http://localhost:3000](http://localhost:3000)。
 
-啟動時會等待主要資料庫連線、email 唯一索引及 Session Store 的連線與 TTL 索引完成，任一初始化失敗就停止啟動。關閉時會先停止 HTTP 請求，再釋放主要資料庫與 Session Store 的兩個 client。
+啟動時會等待主要資料庫連線、ping、email 唯一索引、`notify-history` 索引及 Session Store 的連線與 TTL 索引完成，任一初始化失敗就停止啟動。關閉時會先停止 HTTP 請求，再釋放主要資料庫與 Session Store 的兩個 client。
+
+提醒索引由 `lib/initialize-database.js` 初始化：`kind = batch` 的 `batchDate` 唯一、`kind = recipient` 的 `(batchDate, userId)` 唯一，以及同 kind 的 `(batchId, status)` 查詢索引。control 紀錄沿用 MongoDB 的 `_id` 唯一約束；`notify-history` 不設 TTL。第一步只建立索引，不寫入提醒業務紀錄。
+
+提醒規劃採每天臺灣時間 **08:30**（UTC 00:30，cron `30 0 * * *`）；寄送、內部 API 與 workflow 尚待後續實作，完整規則見 [data-schema.md](docs/data-schema.md)。
 
 ## API 文件
 
@@ -76,9 +84,9 @@ Render 在代理端終止 HTTPS，再透過 HTTP 轉送給 Express。在`product
 
 執行 `npm run docs:check` 可驗證 OpenAPI 規格、全部 14 個端點的文件覆蓋、文件頁面與靜態資源，以及實際 HTTP／Cookie 登入登出流程。
 
-預設測試使用隔離的記憶體資料庫替身與 Session MemoryStore，不讀取 `.env`，也不使用應用程式的 `MONGO_URI`。未設定 `TEST_MONGO_URI` 時，MongoDB 整合測試會標示為跳過。
+啟停、路由等替身測試使用隔離的記憶體資料庫與 Session MemoryStore，不讀取 `.env`。MongoDB 整合測試會從 `.env` 或執行環境讀取 `TEST_MONGO_URI`，執行環境的值優先；未設定時跳過，不回退使用應用程式的 `MONGO_URI`。
 
-執行 MongoDB 整合測試時，將 `TEST_MONGO_URI` 設為專用測試 replica set 或 sharded cluster 的連線字串，再執行 `npm run test:integration`。測試會建立隨機命名的 `deadline_radar_test_*` 資料庫，結束後刪除。
+執行 MongoDB 整合測試時，可在 `.env` 將 `TEST_MONGO_URI` 設為專用測試 replica set 或 sharded cluster 的連線字串，再執行 `npm run test:integration`。測試會建立 36 bytes 的隨機 `deadline_radar_test_*` 資料庫名稱，結束後逐一刪除測試 collection 與資料，不要求 `dropDatabase` 權限。測試包含提醒索引的唯一約束及重複初始化，不寄送真實 Email。
 
 ## LLM Usage
 ### Backend

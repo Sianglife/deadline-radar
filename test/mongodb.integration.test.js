@@ -7,17 +7,26 @@ const { MongoClient } = require('mongodb');
 const { alice, bob, fixture, barrier, httpClient, ObjectId } = require('../test-support/fixture');
 const loadSessionStore = require('../test-support/session-store');
 const { sign } = createRequire(require.resolve('express-session'))('cookie-signature');
+const { initializeDatabase } = require('../lib/initialize-database');
+
+// Explicit environment variables take precedence over .env; never use MONGO_URI.
+require('dotenv').config({ quiet: true });
 
 test('MongoDB replica-set integration', { skip: !process.env.TEST_MONGO_URI, timeout: 60000 }, async t => {
-    // Deliberately do not load .env or use the application's MONGO_URI/database.
+    // Always use an isolated random database, regardless of MONGO_DB_NAME in .env.
     const client = new MongoClient(process.env.TEST_MONGO_URI, { serverSelectionTimeoutMS: 5000, socketTimeoutMS: 10000 });
-    const name = `deadline_radar_test_${randomUUID().replaceAll('-', '')}`;
+    // 36 bytes total: also fits Atlas environments with a 38-byte name limit.
+    const name = `deadline_radar_test_${randomUUID().replaceAll('-', '').slice(0, 16)}`;
     let db;
     t.after(async () => {
         try {
             if (db) {
-                assert.match(name, /^deadline_radar_test_[a-f0-9]{32}$/);
-                await db.dropDatabase();
+                assert.match(name, /^deadline_radar_test_[a-f0-9]{16}$/);
+                // readWrite test accounts may drop collections without dropDatabase.
+                const collections = await db.listCollections({}, { nameOnly: true }).toArray();
+                for (const collection of collections) {
+                    await db.collection(collection.name).drop();
+                }
             }
         } finally {
             await client.close();
@@ -27,8 +36,31 @@ test('MongoDB replica-set integration', { skip: !process.env.TEST_MONGO_URI, tim
     const hello = await client.db('admin').command({ hello: 1 });
     assert.ok(hello.setName || hello.msg === 'isdbgrid', 'TEST_MONGO_URI must point to a replica set or sharded cluster');
     db = client.db(name);
-    await db.collection('users').createIndex({ email: 1 }, { unique: true });
+    await initializeDatabase(client, name);
     const connection = { client, mongo_db_name: name };
+
+    await t.test('notify-history initialization is repeatable and enforces uniqueness only for the intended kind', async () => {
+        await initializeDatabase(client, name);
+        const history = db.collection('notify-history');
+        const batchDate = '2026-12-10', userId = new ObjectId(), batchId = new ObjectId();
+        await history.insertOne({ _id: batchId, kind: 'batch', batchDate });
+        await assert.rejects(history.insertOne({ kind: 'batch', batchDate }), { code: 11000 });
+        await history.insertOne({ kind: 'batch', batchDate: '2026-12-11' });
+        await history.insertOne({ kind: 'recipient', batchDate, userId, batchId, status: 'pending' });
+        await assert.rejects(history.insertOne({ kind: 'recipient', batchDate, userId, batchId: new ObjectId() }), { code: 11000 });
+        await history.insertOne({ kind: 'recipient', batchDate, userId: new ObjectId(), batchId });
+        await history.insertOne({ kind: 'recipient', batchDate: '2026-12-11', userId });
+        await history.insertMany([
+            { kind: 'ignored', batchDate }, { kind: 'ignored', batchDate },
+            { _id: 'deadline-reminder-control', kind: 'control' },
+        ]);
+        await assert.rejects(history.insertOne({ _id: 'deadline-reminder-control', kind: 'control' }), { code: 11000 });
+        const pending = await history.find({ kind: 'recipient', batchId, status: 'pending' }).hint('notify_batch_status').toArray();
+        assert.equal(pending.length, 1);
+        const indexes = await history.indexes();
+        assert.equal(indexes.length, 4);
+        assert.equal(indexes.some(index => 'expireAfterSeconds' in index), false);
+    });
 
     await t.test('connect-mongo preserves legacy sessions and persists HTTP login/logout with a TTL index', async t => {
         let closes = 0;
