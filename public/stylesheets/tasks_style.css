@@ -69,7 +69,7 @@ nav button {
     color: #777777;
 }
 
-#addTaskBtn {
+#addTaskButton {
     padding: 12px 20px;
     border: none;
     border-radius: 6px;
@@ -79,7 +79,7 @@ nav button {
     cursor: pointer;
 }
 
-#addTaskBtn:hover {
+#addTaskButton:hover {
     background-color: #263958;
 }
 
@@ -150,12 +150,12 @@ nav button {
     font-size: 15px;
 }
 
-#cancelTaskBtn {
+#cancelTaskButton {
     background-color: #E3E9F3;
     color: #354B75;
 }
 
-#saveTaskBtn {
+#saveTaskButton {
     background-color: #354B75;
     color: white;
 }
@@ -204,4 +204,53 @@ nav button {
     background-color: #E8EEF8;
     color: #354B75;
     font-size: 14px;
+}
+
+@media (max-width: 600px) {
+    .navbar {
+        padding: 18px 20px;
+    }
+
+    nav {
+        flex-wrap: wrap;
+        gap: 15px;
+        padding: 15px 20px;
+    }
+
+    nav button {
+        margin-left: 0;
+    }
+
+    .tasks-container {
+        width: 100%;
+        margin: 20px auto;
+        padding: 15px;
+    }
+
+    .tasks-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 15px;
+    }
+
+    #addTaskButton {
+        width: 100%;
+    }
+
+    .task-form {
+        padding: 18px;
+    }
+
+    .form-buttons button {
+        flex: 1;
+    }
+
+    .task-item {
+        padding: 15px;
+    }
+
+    .task-header {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
 }

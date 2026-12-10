@@ -1,8 +1,8 @@
 let editingTask = null;
 let reminderDays = 3;
-const addTaskBtn = document.getElementById('addTaskBtn');
+const addTaskButton = document.getElementById('addTaskButton');
 const taskForm = document.getElementById('taskForm');
-const cancleTaskButton = document.getElementById('cancleTaskButton');
+const cancelTaskButton = document.getElementById('cancelTaskButton');
 const saveTaskButton = document.getElementById('saveTaskButton');
 
 const taskTitle = document.getElementById('taskTitle');
@@ -15,14 +15,14 @@ const taskDescription = document.getElementById('taskDescription');
 const homeworkList = document.getElementById('homeworkList');
 const testList = document.getElementById('testList');
 
-addTaskBtn.addEventListener('click', function(){
+addTaskButton.addEventListener('click', function(){
     taskForm.style.display = "block";
     taskForm.reset();
     editingTask = null;
     newCourseGroup.style.display = "none";
 });
 
-cancleTaskButton.addEventListener('click', function(){
+cancelTaskButton.addEventListener('click', function(){
     taskForm.style.display = "none";
     taskForm.reset();
     editingTask = null;
@@ -70,15 +70,17 @@ newCourseName.addEventListener('change', function(){
 });
 
 function calculateRemainingDays(deadline) {
-    const today = new Date();
+    const now = new Date();
     const deadlineDate = new Date(deadline);
 
-    today.setHours(0, 0, 0, 0);
-    deadlineDate.setHours(0, 0, 0, 0);
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const deadlineDay = new Date(deadlineDate.getFullYear(), deadlineDate.getMonth(), deadlineDate.getDate());
 
-    const difference = deadlineDate - today;
+    if(deadlineDate <= now && deadlineDay.getTime() === today.getTime()){
+        return -1;
+    }
 
-    return Math.ceil(difference / (1000 * 60 * 60 * 24));
+    return Math.ceil((deadlineDay - today) / (1000 * 60 * 60 * 24));
 }
 
 function displayTask(task){
@@ -86,18 +88,49 @@ function displayTask(task){
     taskItem.classList.add('task-item');
     taskItem.taskData = task;
 
-    taskItem.innerHTML = `
-        <div class="task-header">
-            <h3>${task.title}</h3>
-            <span class="task-type">${task.type}</span>
-        </div>
-        <p>課程: ${task.course}</p>
-        <p>截止日期: ${task.deadline}</p>
-        <p class="remainingDays"></p>
-        <p>描述: ${task.description}</p>
-        <button class="editTaskButton">修改</button>
-        <button class="deleteTaskButton">刪除</button>
-    `;
+    const taskHeader = document.createElement('div');
+    taskHeader.classList.add('task-header');
+
+    const taskTitleText = document.createElement('h3');
+    taskTitleText.textContent = task.title;
+
+    const taskTypeText = document.createElement('span');
+    taskTypeText.classList.add('task-type');
+    taskTypeText.textContent = task.type;
+
+    taskHeader.appendChild(taskTitleText);
+    taskHeader.appendChild(taskTypeText);
+
+    const courseText = document.createElement('p');
+    courseText.textContent = `課程: ${task.course}`;
+
+    const deadlineText = document.createElement('p');
+    deadlineText.textContent = `截止日期: ${task.deadline}`;
+
+    const remainingDaysText = document.createElement('p');
+    remainingDaysText.classList.add('remainingDays');
+
+    const descriptionText = document.createElement('p');
+    descriptionText.classList.add('task-description');
+    descriptionText.textContent = `描述: ${task.description}`;
+
+    const editButton = document.createElement('button');
+    editButton.type = 'button';
+    editButton.classList.add('editTaskButton');
+    editButton.textContent = `修改`;
+
+    const deleteButton = document.createElement('button');
+    deleteButton.type = 'button';
+    deleteButton.classList.add('deleteTaskButton');
+    deleteButton.textContent = `刪除`;
+
+    taskItem.appendChild(taskHeader);
+    taskItem.appendChild(courseText);
+    taskItem.appendChild(deadlineText);
+    taskItem.appendChild(remainingDaysText);
+    taskItem.appendChild(descriptionText);
+    taskItem.appendChild(editButton);
+    taskItem.appendChild(deleteButton);
 
     const remainingDays = calculateRemainingDays(task.deadline);
     const remainingDaysElement = taskItem.querySelector(".remainingDays");
@@ -147,17 +180,8 @@ function sortTasks(list) {
     const tasks = Array.from(list.querySelectorAll(".task-item"));
 
     tasks.sort(function(a, b) {
-        const deadlineA = new Date(
-            a.querySelectorAll("p")[1].textContent.replace("截止日期: ", "")
-        );
-
-        const deadlineB = new Date(
-            b.querySelectorAll("p")[1].textContent.replace("截止日期: ", "")
-        );
-
-        return deadlineA - deadlineB;
+        return new Date(a.taskData.deadline) - new Date(b.taskData.deadline);
     });
-
     tasks.forEach(function(task) {
         list.appendChild(task);
     });
@@ -170,6 +194,16 @@ taskForm.addEventListener('submit', function(event){
     const type = taskType.value;
     const deadline = taskDeadline.value;
     const description = taskDescription.value.trim();
+
+    if(title === ""){
+        alert("請輸入任務名稱");
+        return;
+    }
+
+    if(course === "" || course === "新增課程"){
+        alert("請選擇有效的課程");
+        return;
+    }
 
     const task = {
         title: title,
@@ -202,7 +236,9 @@ taskForm.addEventListener('submit', function(event){
             remainingDaysElement.textContent = `已逾期 ${Math.abs(remainingDays)} 天`;
             remainingDaysElement.style.color = "red";
         }
-        editingTask.querySelectorAll("p")[3].textContent = `描述: ${task.description}`;
+        editingTask.querySelector(".task-description").textContent = `描述: ${task.description}`;
+
+        editingTask.remove();
 
         if (task.type === "作業"){
             homeworkList.appendChild(editingTask);

@@ -87,5 +87,5 @@ saveProfileButton.addEventListener('click', function(){
         return;
     }
 
-    alert('個人資料儲存成功！');
+    alert('資料驗證完成，尚未儲存');
 });

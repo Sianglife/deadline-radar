@@ -12,7 +12,6 @@ loginForm.addEventListener('submit', function(event){
     };
 
     console.log("登入表單已送出");
-    console.log("準備傳送的資料:", data);
     console.log("Email:", email);
 
     alert("待完成");

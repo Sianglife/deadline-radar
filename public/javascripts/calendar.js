@@ -37,12 +37,12 @@ function updateMonth(){
 }
 
 document.getElementById("prevMonth").addEventListener("click", function(){
-    currentDate.setMonth(currentDate.getMonth() - 1);
+    currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth()-1, 1);
     updateMonth();
 });
 
 document.getElementById("nextMonth").addEventListener("click", function(){
-    currentDate.setMonth(currentDate.getMonth() + 1);
+    currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth()+1, 1);
     updateMonth();
 });
 
