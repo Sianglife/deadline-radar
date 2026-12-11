@@ -12,7 +12,7 @@ Deadline Radar 的後端使用 MongoDB Atlas 作為雲端資料庫，透過 Node
 >
 > 原資料設計與 TronClass PoC 參考版本：[`main`（commit `13e5f8a`）](https://github.com/Sianglife/deadline-radar/tree/13e5f8a)，僅作為設計來源，不代表目前主分支版本。
 >
-> 本文件依據既有資料庫設計、MongoDB Compass 範例資料及上述 backend 版本的程式與測試整理。基本後端 API、Email 唯一索引、課程與任務的 Transaction 機制及登入安全改善已實作。TronClass 已有研究、匯入設計及 PoC，正式匯入 API 尚未實作。
+> 本文件依據既有資料庫設計、MongoDB Compass 範例資料及上述 backend 版本的程式與測試整理。基本後端 API、Email 唯一索引、課程與任務的 Transaction 機制及登入安全改善已實作。TronClass 正式匯入 API 於該參考版本尚未實作；本次 `feat/backend-tronclass-import` 分支的實作增量見第 9 節。
 >
 > 本文的「已實作／已完成」指 backend 參考版本已有對應程式碼；測試結果另行標示，不代表已合入主分支或通過真實資料庫及部署驗收。實作進度與待驗收事項詳見第 8 節。
 
@@ -636,13 +636,13 @@ npm run test:integration
 
 真實 MongoDB Transaction、Session 資料相容性或 Render 部署仍待驗收。
 
-## 9. TronClass 匯入擴充（規劃中）
+## 9. TronClass 匯入擴充（本次分支）
 
 為減少使用者手動輸入課程及截止事項的時間，系統規劃支援 TronClass 資料匯入功能。
 
 目前已完成技術可行性研究、概念驗證（PoC）及資料匯入設計，建議透過 Chrome Extension 取得使用者已登入的 TronClass 待辦資料。
 
-正式後端及資料庫串接尚未實作。
+`feat/backend-tronclass-import` 已實作 `POST /import/tronclass`、資料驗證、課程／任務 upsert 及下述來源欄位。正式前端預覽、部署及真實資料庫驗收仍須另外完成，尚未變更 PoC 的資料傳遞流程。
 
 ### 9.1 設計原則
 
@@ -655,7 +655,7 @@ npm run test:integration
 - 資料歸屬由後端依登入 Session 判斷。
 - 第一版僅支援 `homework` 類型的待辦事項。
 
-### 9.2 預計擴充欄位
+### 9.2 已擴充欄位
 
 | Collection | 欄位名稱 | 資料型別 | 用途 |
 | --- | --- | --- | --- |
@@ -690,14 +690,18 @@ TronClass 原始識別碼經驗證後統一轉換為 String 儲存，避免不�
 - 匯入流程須與既有 `_taskRevision` 及課程刪除 Transaction 機制相容。
 - 外部識別碼及唯一索引須能防止重複匯入及併發匯入造成的重複資料。
 - 匯入時須明確定義 Transaction 的使用範圍及失敗處理方式。
-- 已匯入任務若允許修改所屬課程或任務類型，須避免影響外部識別碼的去重機制。
+- 已匯入任務仍允許修改所屬課程或任務類型；依團隊確認，修改後重匯可重新建立原來源任務，不自動移回或合併已編輯任務。
 - 刪除已匯入的課程或任務後，重新匯入可能再次建立相關資料，須於操作介面提供適當說明。
 
-上述內容為整合設計要求，實際 Transaction 範圍、來源識別規則及匯入更新策略仍待團隊確認。現有匯入設計的唯一索引提案暫不變更。
+本次實作每筆課程及任務共用一個 Transaction，並在課程上遞增 `_taskRevision` 以協調刪課。整批先驗證，之後逐筆提交；中途失敗可能保留先前提交的項目，可重試整批。重複鍵錯誤在原 Transaction 結束後，以新 Transaction 重試，最多三次嘗試。
+
+Server 啟動時建立 PR #8 的兩個 partial unique indexes：課程為 `owner + source + externalCourseId`，任務為 `owner + source + course_id + type + externalId`，僅索引有效字串外部 ID 的 TronClass 資料；建立失敗會阻止啟動，不自動清除重複資料。
+
+每批限制 200 筆及 256 KiB，名稱與標題去除首尾空白後最多 200、300 個 Unicode 字元。同批相同課程 ID 的名稱不一致或任務識別鍵內容矛盾，整批回傳 400，不寫入資料庫。重匯時更新來源名稱、標題與截止時間，保留 description；沒有內容變更時只更新 syncedAt，不更新 updateAt。
 
 ### 9.5 相關設計文件
 
-上述欄位為目前提出的設計規格，尚未實作於正式後端，須與團隊確認資料庫索引、API 契約及資料更新規則後進行整合。
+本次分支的 API 契約及錯誤回應見 [Import OpenAPI](./openapi/import.yaml)；手動驗證方式見 [README](../README.md#tronclass-匯入)。隔離測試不等同真實 MongoDB 或部署驗收。
 
 詳細技術研究及匯入規格請參考：
 

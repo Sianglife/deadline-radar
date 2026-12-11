@@ -4,7 +4,8 @@ const { createRequire } = require('node:module');
 const test = require('node:test');
 const bcrypt = require('bcrypt');
 const { MongoClient } = require('mongodb');
-const { alice, bob, fixture, barrier, httpClient, ObjectId } = require('../test-support/fixture');
+const { alice, bob, fixture, barrier, httpClient, ObjectId, loggedIn } = require('../test-support/fixture');
+const { ensureTronclassIndexes } = require('../lib/tronclass-import');
 const loadSessionStore = require('../test-support/session-store');
 const { sign } = createRequire(require.resolve('express-session'))('cookie-signature');
 
@@ -28,6 +29,7 @@ test('MongoDB replica-set integration', { skip: !process.env.TEST_MONGO_URI, tim
     assert.ok(hello.setName || hello.msg === 'isdbgrid', 'TEST_MONGO_URI must point to a replica set or sharded cluster');
     db = client.db(name);
     await db.collection('users').createIndex({ email: 1 }, { unique: true });
+    await ensureTronclassIndexes(db);
     const connection = { client, mongo_db_name: name };
 
     await t.test('connect-mongo preserves legacy sessions and persists HTTP login/logout with a TTL index', async t => {
@@ -227,6 +229,117 @@ test('MongoDB replica-set integration', { skip: !process.env.TEST_MONGO_URI, tim
             assert.equal(await db.collection('courses').countDocuments({ _id: target }), 0);
             assert.equal(await db.collection('tasks').countDocuments({ course_id: target }), 0);
             assert.ok((await db.collection('tasks').findOne({ _id: task })).course_id.equals(source));
+            assert.deepEqual(writer.logs, []);
+            assert.deepEqual(deleter.logs, []);
+        });
+    }
+
+    const importOwner = 'import-owner@example.com';
+    const importItem = changes => ({ id: 10001, course_id: 20001, course_name: 'Import course', title: 'Homework', end_time: '2026-12-15T15:59:00Z', type: 'homework', ...changes });
+    const sendImport = (h, items, owner = importOwner) => h.request('import', 'post', '/tronclass', { items }, loggedIn(owner), { Origin: 'http://localhost:3000' });
+
+    await t.test('real concurrent imports converge on one course and task and preserve local descriptions', async () => {
+        const h = fixture(undefined, {}, connection);
+        const results = await Promise.all(Array.from({ length: 8 }, () => sendImport(h, [importItem()])));
+        assert.ok(results.every(res => res.statusCode === 200), JSON.stringify(results.map(res => res.body)));
+        assert.equal(results.reduce((sum, res) => sum + res.body.coursesCreated, 0), 1);
+        assert.equal(results.reduce((sum, res) => sum + res.body.tasksCreated, 0), 1);
+        assert.equal(results.reduce((sum, res) => sum + res.body.tasksUnchanged, 0), 7);
+        assert.equal(await db.collection('courses').countDocuments({ owner: importOwner }), 1);
+        assert.equal(await db.collection('tasks').countDocuments({ owner: importOwner }), 1);
+        const task = await db.collection('tasks').findOne({ owner: importOwner });
+        await db.collection('tasks').updateOne({ _id: task._id }, { $set: { description: 'keep notes', notified: true } });
+        const updated = await sendImport(h, [importItem({ title: 'Updated', end_time: '2026-12-16T23:59:00+08:00' })]);
+        assert.equal(updated.body.tasksUpdated, 1);
+        const after = await db.collection('tasks').findOne({ _id: task._id });
+        assert.equal(after.description, 'keep notes');
+        assert.equal(after.notified, false);
+        assert.equal(after.endTime.toISOString(), '2026-12-16T15:59:00.000Z');
+        assert.equal(after.externalId, '10001');
+        assert.ok(after.course_id instanceof ObjectId);
+        assert.ok(after.syncedAt instanceof Date);
+        const foreign = await sendImport(h, [importItem()], 'other-import@example.com');
+        assert.equal(foreign.body.tasksCreated, 1);
+        assert.equal((await db.collection('tasks').findOne({ owner: importOwner })).title, 'Updated');
+        assert.deepEqual(h.logs, []);
+    });
+
+    await t.test('real partial indexes reject duplicate source keys but allow unrelated manual data', async () => {
+        const owner = 'partial-index@example.com';
+        const course = { owner, name: 'Manual' };
+        await db.collection('courses').insertMany([{ ...course }, { ...course }]);
+        await db.collection('tasks').insertMany([{ owner }, { owner }]);
+        const h = fixture(undefined, {}, connection);
+        assert.equal((await sendImport(h, [importItem()], owner)).statusCode, 200);
+        const importedCourse = await db.collection('courses').findOne({ owner, source: 'tronclass' });
+        const importedTask = await db.collection('tasks').findOne({ owner, source: 'tronclass' });
+        const { _id: courseId, ...duplicateCourse } = importedCourse;
+        const { _id: taskId, ...duplicateTask } = importedTask;
+        await assert.rejects(db.collection('courses').insertOne(duplicateCourse), { code: 11000 });
+        await assert.rejects(db.collection('tasks').insertOne(duplicateTask), { code: 11000 });
+        assert.ok(importedTask.course_id.equals(courseId));
+    });
+
+    await t.test('real failed-item rollback leaves prior imports committed and safely retryable', async () => {
+        const owner = 'partial-import@example.com';
+        const error = new Error('simulated import write failure');
+        let writes = 0;
+        const h = fixture(undefined, {}, interceptedConnection((collection, method, execute) => {
+            if (collection === 'tasks' && method === 'updateOne' && ++writes === 2) throw error;
+            return execute();
+        }));
+        const batch = [importItem(), importItem({ id: 10002, course_id: 20002 })];
+        const failed = await sendImport(h, batch, owner);
+        assert.equal(failed.statusCode, 500);
+        assert.equal(failed.body.partialImportPossible, true);
+        assert.equal(await db.collection('courses').countDocuments({ owner }), 1);
+        assert.equal(await db.collection('tasks').countDocuments({ owner }), 1);
+        const retried = await sendImport(h, batch, owner);
+        assert.equal(retried.statusCode, 200);
+        assert.equal(retried.body.tasksCreated, 1);
+        assert.equal(retried.body.tasksUnchanged, 1);
+        assert.equal(await db.collection('tasks').countDocuments({ owner }), 2);
+        assert.deepEqual(h.logs, [[error]]);
+    });
+
+    for (const deletionFirst of [false, true]) {
+        await t.test(`real import/course deletion race: deletion ${deletionFirst ? 'starts first and import recreates the course' : 'includes the in-progress import'}`, { timeout: 15000 }, async t => {
+            const owner = `import-race-${deletionFirst}@example.com`;
+            await sendImport(fixture(undefined, {}, connection), [importItem()], owner);
+            const course = await db.collection('courses').findOne({ owner });
+            const gate = barrier();
+            t.after(gate.release);
+            let signal;
+            const attempted = new Promise(resolve => { signal = resolve; });
+            const writer = fixture(undefined, {}, interceptedConnection(async (collection, method, execute) => {
+                if (deletionFirst && collection === 'courses' && method === 'updateOne') signal();
+                if (!deletionFirst && collection === 'tasks' && method === 'updateOne') await gate.wait();
+                return execute();
+            }));
+            const deleter = fixture(undefined, {}, interceptedConnection(async (collection, method, execute) => {
+                if (!deletionFirst && collection === 'courses' && method === 'deleteOne') signal();
+                const result = await execute();
+                if (deletionFirst && collection === 'tasks' && method === 'deleteMany') await gate.wait();
+                return result;
+            }));
+            const remove = () => deleter.request('course', 'delete', '/', { course_id: String(course._id) }, loggedIn(owner));
+            const write = () => sendImport(writer, [importItem({ title: 'During deletion' })], owner);
+            const first = deletionFirst ? remove() : write();
+            await gate.entered;
+            const second = deletionFirst ? write() : remove();
+            await attempted;
+            gate.release();
+            const results = await Promise.all([first, second]);
+            assert.ok(results.every(res => res.statusCode === 200));
+            assert.equal(await db.collection('courses').countDocuments({ _id: course._id }), 0);
+            assert.equal(await db.collection('tasks').countDocuments({ course_id: course._id }), 0);
+            if (deletionFirst) {
+                const recreated = await db.collection('courses').findOne({ owner });
+                const task = await db.collection('tasks').findOne({ owner });
+                assert.ok(task.course_id.equals(recreated._id));
+            } else {
+                assert.equal(await db.collection('tasks').countDocuments({ owner }), 0);
+            }
             assert.deepEqual(writer.logs, []);
             assert.deepEqual(deleter.logs, []);
         });

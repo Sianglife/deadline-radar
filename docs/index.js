@@ -19,6 +19,7 @@ const specification = swaggerJsdoc({
       { name: 'Course', description: '課程的新增、查詢、修改與刪除' },
       { name: 'Task', description: '任務的新增、查詢、修改與刪除' },
       { name: 'Preference', description: '名稱與倒數設定' },
+      { name: 'Import', description: '外部作業批次匯入' },
     ],
     security: [{ cookieAuth: [] }],
   },

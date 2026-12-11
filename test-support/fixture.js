@@ -26,6 +26,7 @@ function project(row, projection) {
 function memoryDatabase(seed = {}) {
     let data = clone({ users: [], courses: [], tasks: [], ...seed });
     const failures = [], hooks = [];
+    const indexes = [];
     const stats = { calls: 0, sessions: 0, ended: 0, commits: 0, aborts: 0 };
     async function command(name, operation) {
         stats.calls++;
@@ -42,6 +43,10 @@ function memoryDatabase(seed = {}) {
                 collection(name) {
                     assert.ok(Object.hasOwn(data, name));
                     return {
+                        async createIndex(keys, options) {
+                            await command(name, 'createIndex');
+                            indexes.push({ name, keys, options });
+                        },
                         async findOne(query, options) {
                             await command(name, 'findOne');
                             return project(target(options)[name].find(row => matches(row, query)), options?.projection);
@@ -64,13 +69,19 @@ function memoryDatabase(seed = {}) {
                         },
                         async updateOne(query, update, options) {
                             await command(name, 'updateOne');
-                            const row = target(options)[name].find(row => matches(row, query));
-                            if (!row) return { matchedCount: 0, modifiedCount: 0 };
+                            const rows = target(options)[name];
+                            let row = rows.find(row => matches(row, query));
+                            const inserting = !row && options?.upsert;
+                            if (!row && !inserting) return { matchedCount: 0, modifiedCount: 0, upsertedCount: 0 };
+                            if (inserting) {
+                                row = { ...query, ...update.$setOnInsert, _id: new ObjectId() };
+                                rows.push(row);
+                            }
                             Object.assign(row, update.$set);
                             for (const [field, increment] of Object.entries(update.$inc ?? {})) {
                                 row[field] = (row[field] ?? 0) + increment;
                             }
-                            return { matchedCount: 1, modifiedCount: 1 };
+                            return { matchedCount: inserting ? 0 : 1, modifiedCount: inserting ? 0 : 1, upsertedCount: inserting ? 1 : 0, upsertedId: inserting ? row._id : null };
                         },
                         async deleteOne(query, options) {
                             await command(name, 'deleteOne');
@@ -116,7 +127,7 @@ function memoryDatabase(seed = {}) {
         },
     };
     return {
-        client, stats,
+        client, stats, indexes,
         rows: name => data[name],
         snapshot: () => clone(data),
         failNext: (name, operation, error = new Error('simulated database failure')) => failures.push({ name, operation, error }),
@@ -158,6 +169,7 @@ function fixture(seed, env = {}, database) {
             './routes/course': router('course'),
             './routes/task': router('task'),
             './routes/preference': router('preference'),
+            './routes/import': router('import'),
         });
     }
     async function request(name, method, routePath, body, requestSession = loggedIn(alice), headers = {}) {

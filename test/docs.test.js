@@ -17,7 +17,7 @@ function definition() {
     return apiPromise;
 }
 
-test('OpenAPI validates, covers all implemented endpoints and uses the common ServerError response', async () => {
+test('OpenAPI validates, covers all implemented endpoints and documents sanitized server errors', async () => {
     const h = fixture();
     const api = await definition();
     const documented = new Set();
@@ -25,17 +25,22 @@ test('OpenAPI validates, covers all implemented endpoints and uses the common Se
         for (const method of ['get', 'post', 'patch', 'delete']) {
             if (!item[method]) continue;
             documented.add(`${method} ${canonical(path)}`);
-            assert.deepEqual(item[method].responses['500'].content['application/json'].example, { message: 'ServerError' });
+            const serverError = item[method].responses['500'].content['application/json'].example;
+            if (path === '/import/tronclass') {
+                assert.deepEqual(serverError, { error: 'IMPORT_FAILED', message: 'ServerError', partialImportPossible: true });
+            } else {
+                assert.deepEqual(serverError, { message: 'ServerError' });
+            }
         }
     }
     const implemented = new Set();
-    for (const [name, mount] of [['user', '/'], ['course', '/course'], ['task', '/task'], ['preference', '/prefer']]) {
+    for (const [name, mount] of [['user', '/'], ['course', '/course'], ['task', '/task'], ['preference', '/prefer'], ['import', '/import']]) {
         for (const layer of h.router(name).stack) {
             if (!layer.route) continue;
             for (const method of Object.keys(layer.route.methods)) implemented.add(`${method} ${canonical(`${mount}/${layer.route.path}`)}`);
         }
     }
-    assert.equal(implemented.size, 14);
+    assert.equal(implemented.size, 15);
     assert.deepEqual(documented, implemented);
     assert.equal(api.components.securitySchemes.cookieAuth.name, 'session');
     assert.deepEqual(api.security, [{ cookieAuth: [] }]);
@@ -44,7 +49,7 @@ test('OpenAPI validates, covers all implemented endpoints and uses the common Se
     }
 });
 
-test('every response has a description and all body endpoints document matching JSON/form inputs and parser errors', async () => {
+test('every response has a description and body endpoints document supported formats and parser errors', async () => {
     const api = await definition();
     let bodies = 0;
     for (const item of Object.values(api.paths)) {
@@ -54,11 +59,16 @@ test('every response has a description and all body endpoints document matching 
             bodies++;
             assert.equal(operation.requestBody.required, true);
             const content = operation.requestBody.content;
+            if (operation.operationId === 'importTronclass') {
+                assert.deepEqual(Object.keys(content), ['application/json']);
+                for (const status of ['400', '413', '415']) assert.ok(operation.responses[status].content['application/json']);
+                continue;
+            }
             assert.deepEqual(content['application/json'].schema, content['application/x-www-form-urlencoded'].schema);
             for (const status of ['400', '413', '415']) assert.equal(operation.responses[status].content['text/html'].schema.type, 'string');
         }
     }
-    assert.equal(bodies, 10);
+    assert.equal(bodies, 11);
 });
 
 test('documented validation and authorization error examples match actual route responses', async () => {

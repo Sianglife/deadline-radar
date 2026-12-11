@@ -13,12 +13,14 @@ function deferred() {
 
 const settle = () => new Promise(setImmediate);
 
-function startServer({ env = {}, httpCloseError, databaseCloseError, sessionCloseError, sessionPending = false } = {}) {
+function startServer({ env = {}, httpCloseError, databaseCloseError, sessionCloseError, sessionPending = false, importIndexError, importIndexPending = false } = {}) {
     const connection = deferred();
     const index = deferred();
     const sessionReady = deferred();
+    const importIndexReady = deferred();
     if (!sessionPending) sessionReady.resolve();
-    const state = { indexCalls: 0, listenCalls: 0, closeCalls: 0, sessionCloseCalls: 0, httpCloseCalls: 0, errors: [], exits: [], events: [] };
+    if (!importIndexPending) importIndexReady.resolve();
+    const state = { indexCalls: 0, importIndexes: [], listenCalls: 0, closeCalls: 0, sessionCloseCalls: 0, httpCloseCalls: 0, errors: [], exits: [], events: [] };
     const server = new EventEmitter();
     server.listening = false;
     server.listen = port => { state.port = port; state.listenCalls++; server.listening = true; server.emit('listening'); };
@@ -38,9 +40,13 @@ function startServer({ env = {}, httpCloseError, databaseCloseError, sessionClos
             assert.equal(name, 'test-database');
             return {
                 collection(name) {
-                    assert.equal(name, 'users');
                     return {
                         createIndex(keys, options) {
+                            if (name !== 'users') {
+                                state.importIndexes.push({ name, keys, options });
+                                if (importIndexError) return Promise.reject(importIndexError);
+                                return importIndexReady.promise;
+                            }
                             assert.equal(keys.email, 1);
                             assert.equal(options.unique, true);
                             state.indexCalls++;
@@ -61,6 +67,7 @@ function startServer({ env = {}, httpCloseError, databaseCloseError, sessionClos
         debug: () => () => {},
         http: { createServer: () => server },
         '../lib/db': { client, mongo_db_name: 'test-database' },
+        '../lib/tronclass-import': require('../lib/tronclass-import'),
         '../lib/session-store': {
             waitUntilReady: () => sessionReady.promise,
             async close() {
@@ -81,7 +88,7 @@ function startServer({ env = {}, httpCloseError, databaseCloseError, sessionClos
         setTimeout: callback => { state.timeout = callback; return { unref() {} }; },
         clearTimeout() { state.timeout = null; },
     }, { filename });
-    return { connection, index, sessionReady, state, process: processStub, server };
+    return { connection, index, sessionReady, importIndexReady, state, process: processStub, server };
 }
 
 test('server waits for both connection and email unique index before listening', async () => {
@@ -98,6 +105,33 @@ test('server waits for both connection and email unique index before listening',
     await settle();
     assert.equal(h.state.listenCalls, 1);
     assert.equal(h.state.errors.length, 0);
+    assert.deepEqual(h.state.importIndexes.map(index => index.name), ['courses', 'tasks']);
+});
+
+test('TronClass index failure prevents startup and closes both clients', async () => {
+    const error = new Error('duplicate external identities prevent index creation');
+    const h = startServer({ importIndexError: error });
+    h.connection.resolve();
+    h.index.resolve();
+    await settle();
+    assert.equal(h.state.listenCalls, 0);
+    assert.equal(h.process.exitCode, 1);
+    assert.equal(h.state.closeCalls, 1);
+    assert.equal(h.state.sessionCloseCalls, 1);
+    assert.equal(h.state.errors[0][1], error);
+});
+
+test('server waits for TronClass indexes before accepting requests', async () => {
+    const h = startServer({ importIndexPending: true });
+    h.connection.resolve();
+    h.index.resolve();
+    await settle();
+    assert.equal(h.state.listenCalls, 0);
+    assert.deepEqual(h.state.importIndexes.map(index => index.name), ['courses']);
+    h.importIndexReady.resolve();
+    await settle();
+    assert.equal(h.state.listenCalls, 1);
+    assert.deepEqual(h.state.importIndexes.map(index => index.name), ['courses', 'tasks']);
 });
 
 test('connection failure stops startup and closes the database client', async () => {

@@ -1,0 +1,145 @@
+paths:
+  /import/tronclass:
+    post:
+      summary: 批次匯入 TronClass 作業
+      description: |
+        為目前登入使用者匯入 TronClass 作業，自動建立課程並依外部 ID 新增或更新任務。
+        僅支援 homework；重匯保留描述，截止時間延後時將 notified 重設為 false。
+      tags: [Import]
+      operationId: importTronclass
+      parameters:
+        - $ref: '#/components/parameters/AccountOrigin'
+        - $ref: '#/components/parameters/AccountReferer'
+      requestBody:
+        required: true
+        description: 僅接受 JSON，解壓後最多 256 KiB、200 筆；空陣列不寫入資料庫。
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  maxItems: 200
+                  items:
+                    oneOf:
+                      - $ref: '#/components/schemas/TronclassHomeworkInput'
+                      - type: object
+                        description: 其他非空字串類型略過，不驗證其餘欄位。
+                        required: [type]
+                        properties:
+                          type:
+                            type: string
+                            pattern: '\S'
+                            not:
+                              enum: [homework]
+            example:
+              items:
+                - id: 10001
+                  course_id: 20001
+                  course_name: 示範課程
+                  title: Exercise 01
+                  end_time: '2026-12-15T15:59:00Z'
+                  type: homework
+      responses:
+        '200':
+          description: 匯入成功，回傳新增、更新、未變更及略過筆數。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [coursesCreated, tasksCreated, tasksUpdated, tasksUnchanged, tasksSkipped]
+                properties:
+                  coursesCreated: { type: integer, minimum: 0 }
+                  tasksCreated: { type: integer, minimum: 0 }
+                  tasksUpdated: { type: integer, minimum: 0 }
+                  tasksUnchanged:
+                    type: integer
+                    minimum: 0
+                    description: 內容未變更，僅更新 syncedAt 的筆數。
+                  tasksSkipped:
+                    type: integer
+                    minimum: 0
+                    description: 不支援類型及批次內相同重複項目的筆數。
+              example: { coursesCreated: 1, tasksCreated: 1, tasksUpdated: 0, tasksUnchanged: 0, tasksSkipped: 0 }
+        '400':
+          description: JSON 或欄位格式錯誤，或批次資料衝突；整批不寫入資料庫。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TronclassImportError'
+              examples:
+                invalidItem:
+                  value: { error: INVALID_ITEM, message: invalid end_time, itemIndex: 0, field: end_time }
+                conflictingCourse:
+                  value: { error: BATCH_CONFLICT, message: conflicting course_name for the same course, itemIndex: 1, field: course_name }
+                invalidJson:
+                  value: { error: INVALID_JSON, message: invalid JSON }
+        '401':
+          description: 未登入或 Session 已過期。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TronclassImportError'
+              example: { error: LOGIN_REQUIRED, message: please login first }
+        '403':
+          description: 請求來源不符、無效或缺少。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+              example: { message: invalid request origin }
+        '413':
+          description: 超過 200 筆或解壓後 JSON 大於 256 KiB。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TronclassImportError'
+              example: { error: PAYLOAD_TOO_LARGE, message: payload must not exceed 256 KiB }
+        '415':
+          description: 不支援的字元集或 Content-Encoding。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TronclassImportError'
+              example: { error: UNSUPPORTED_ENCODING, message: unsupported JSON encoding }
+        '500':
+          description: 伺服器錯誤，可能已有部分資料寫入，可重試整批。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Message'
+                  - type: object
+                    properties:
+                      error: { type: string, enum: [IMPORT_FAILED] }
+                      partialImportPossible: { type: boolean }
+              example: { error: IMPORT_FAILED, message: ServerError, partialImportPossible: true }
+components:
+  schemas:
+    TronclassHomeworkInput:
+      type: object
+      required: [id, course_id, course_name, title, end_time, type]
+      properties:
+        id: { type: integer, minimum: 1, maximum: 9007199254740991 }
+        course_id: { type: integer, minimum: 1, maximum: 9007199254740991 }
+        course_name:
+          type: string
+          description: 去除首尾空白後須非空，最多 200 個 Unicode 字元。
+        title:
+          type: string
+          description: 去除首尾空白後須非空，最多 300 個 Unicode 字元。
+        end_time:
+          type: string
+          format: date-time
+          description: 含秒及時區的有效日期時間，最多三位小數秒，不接受首尾空白。
+        type: { type: string, enum: [homework] }
+    TronclassImportError:
+      type: object
+      required: [error, message]
+      properties:
+        error: { type: string }
+        message: { type: string }
+        itemIndex: { type: integer, minimum: 0, description: 錯誤項目在 items 中的索引，從 0 開始。 }
+        field: { type: string }

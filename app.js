@@ -16,6 +16,7 @@ var taskRouter = require('./routes/task');
 var userRouter = require('./routes/user');
 var preferenceRouter = require('./routes/preference');
 var courseRouter = require('./routes/course');
+var importRouter = require('./routes/import');
 
 var app = express();
 
@@ -46,6 +47,8 @@ app.use(session({
 }));
 
 app.use(logger('dev'));
+// Import owns its 256 KiB JSON parser and JSON parser-error responses.
+app.use('/import', importRouter);
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
