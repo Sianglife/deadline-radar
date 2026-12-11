@@ -75,7 +75,11 @@ curl -b session.cookies -c session.cookies -X POST 'http://localhost:3000/logout
 
 手動驗證可在 Swagger UI 登入後，於 Import 群組送出範例：第一次應新增一個課程及一筆任務；再次送出應回傳 `tasksUnchanged: 1`。修改標題或日期後再送出應回傳 `tasksUpdated: 1`。
 
-PoC 預覽頁已移至 Express 的 [匯入預覽頁](http://localhost:3000/import.html)，擴充功能連動及測試步驟見 [PoC README](poc/tronclass/README.md)。目前預覽頁只接收及顯示資料，尚未呼叫匯入 API。
+在 Express 的 [匯入預覽頁](http://localhost:3000/import.html) 接收擴充功能資料後，頁面會檢查目前帳號；已登入時，按「確認匯入」才會呼叫同源 API 寫入資料庫。送出前會重新檢查登入，帳號若有變更則要求再次確認；送出期間停用按鈕，避免連點。成功後顯示新增、更新、未變更及略過筆數。
+
+未登入或 Session 過期時保留預覽，只有點「登入後匯入」才會導向預留的 `/login/`；目前尚未提供此登入頁，測試時可先透過 Swagger UI 登入，再回預覽頁按「重新檢查登入」。離開頁面後請重新透過擴充功能傳入資料，作業不放入 URL 或瀏覽器持久儲存。
+
+欄位或批次衝突會標示對應項目；資料庫錯誤或網路中斷時，顯示可能已有部分寫入，保留資料供手動重試，不會自動重送。擴充功能連動及測試步驟見 [PoC README](poc/tronclass/README.md)。
 
 ## Render 部署
 

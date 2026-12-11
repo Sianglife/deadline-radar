@@ -21,52 +21,45 @@
 
         button {
             padding: 10px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            cursor: default;
+        }
+
+        .invalid {
+            background: #fff0f0;
+            border-left: 4px solid #b42318;
+        }
+
+        #feedback {
+            color: #b42318;
         }
     </style>
+    <script src="/javascripts/import.js" defer></script>
 </head>
 
 <body>
     <h1>Deadline Radar｜匯入預覽</h1>
 
-    <p>本機測試頁面，不會寫入資料庫</p>
+    <p>確認匯入帳號與作業內容後，再按「確認匯入」儲存。</p>
+
+    <h2>匯入帳號</h2>
+    <p id="account-status" role="status">正在確認登入狀態…</p>
+    <button id="refresh-account" type="button" disabled>重新檢查登入</button>
+    <p id="login-note" hidden>登入頁尚未開放。登入完成後，請重新透過擴充功能傳入作業。</p>
+
+    <h2>作業預覽</h2>
+    <p>重匯會更新課程名稱、作業標題及截止時間，保留自訂描述；截止時間延後時可再次提醒。</p>
+    <p>以下為來源資料，新增及更新筆數以匯入結果為準。</p>
 
     <textarea id="payload" hidden></textarea>
 
-    <p id="status">等待擴充功能傳入資料</p>
+    <p id="status" role="status">等待擴充功能傳入資料</p>
     <ul id="list"></ul>
-
-    <script>
-        document.getElementById('payload').addEventListener('input', e => {
-            const list = document.getElementById('list');
-            list.replaceChildren();
-
-            try {
-                const items = JSON.parse(e.target.value);
-
-                if (!Array.isArray(items)) {
-                    throw Error('格式錯誤');
-                }
-
-                for (const x of items) {
-                    const li = document.createElement('li');
-
-                    const deadline = new Date(x.end_time).toLocaleString(
-                        'zh-TW',
-                        { timeZone: 'Asia/Taipei' }
-                    );
-
-                    li.textContent = `${x.course_name}｜${x.title}｜${deadline}`;
-                    list.append(li);
-                }
-
-                document.getElementById('status').textContent =
-                    `成功接收 ${items.length} 筆作業`;
-
-            } catch (err) {
-                document.getElementById('status').textContent =
-                    err.message;
-            }
-        });
-    </script>
+    <p id="feedback" role="alert" hidden></p>
+    <p id="result" role="status" hidden></p>
+    <button id="import-button" type="button" disabled>確認匯入</button>
 </body>
 </html>
