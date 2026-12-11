@@ -14,10 +14,11 @@
         <form id="loginForm">
             <div class="form-group">
                 <label for="email">Email</label>
-                <input type="email" id="email" name="email" placeholder="請輸入電子郵件信箱" required>
+                <input type="email" id="email" name="email" pattern=".+@.+\..+" title="請輸入完整的電子郵件地址，例如 name@example.com" placeholder="請輸入電子郵件信箱" required>
             </div>
             <div class="form-group">
                 <label for="password">密碼</label>
+                <!-- TODO(PR 團隊討論)：72-byte 密碼長度說明文案待決定，暫不顯示。 -->
                 <input type="password" id="password" name="password" placeholder="請輸入密碼" required>
             </div>
             <button type="submit">登入</button>
@@ -25,6 +26,7 @@
 
         <p>還沒有帳號?<a href="signup.html">立即註冊</a></p>
     </main>
+    <script src="javascripts/account-validation.js"></script>
     <script src="javascripts/login.js"></script>
 </body>
 </html>

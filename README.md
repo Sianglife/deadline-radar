@@ -105,3 +105,6 @@ Render 在代理端終止 HTTPS，再透過 HTTP 轉送給 Express。在`product
     + 避免更新、刪除等 DB 操作的時間差，造成資料重複或遺失對應的情況，LLM 建議修改透過 Transaction() 實作
 + Swagger Docs
 + Test File
+
+### 前後端整合
++ 掃描表單驗證標準不一的地方，並修正同步(人工Review)

@@ -4,9 +4,9 @@ const { alice, bob, fixture, loggedIn } = require('../test-support/fixture');
 
 const seed = () => ({ users: [{ email: alice, name: 'Alice', preference: 3 }, { email: bob, name: 'Bob', preference: 7 }] });
 
-test('countdown accepts nonnegative safe integers and numeric strings for the session owner', async () => {
+test('countdown accepts integers from 0 to 7 and numeric strings for the session owner', async () => {
     const h = fixture(seed());
-    for (const value of [0, 4, ' 5 ', Number.MAX_SAFE_INTEGER, String(Number.MAX_SAFE_INTEGER)]) {
+    for (const value of [0, 4, ' 5 ', 7, '7']) {
         const res = await h.request('preference', 'post', '/countdown/', { new_countdown: value, email: bob });
         assert.equal(res.statusCode, 200);
         const [own, other] = h.db.rows('users');
@@ -16,9 +16,9 @@ test('countdown accepts nonnegative safe integers and numeric strings for the se
     }
 });
 
-test('countdown rejects missing, blank, invalid types, fractional and unsafe values', async () => {
+test('countdown rejects missing, blank, invalid types, fractional, over-seven and unsafe values', async () => {
     const h = fixture(seed());
-    for (const value of [undefined, null, '', '  ', {}, [], true, -1, 0.5, NaN, Infinity, '-1', '0.5', 'bad', Number.MAX_SAFE_INTEGER + 1]) {
+    for (const value of [undefined, null, '', '  ', {}, [], true, -1, 0.5, 8, '8', Number.MAX_SAFE_INTEGER, String(Number.MAX_SAFE_INTEGER), NaN, Infinity, '-1', '0.5', 'bad', Number.MAX_SAFE_INTEGER + 1]) {
         const res = await h.request('preference', 'post', '/countdown/', { new_countdown: value });
         assert.equal(res.statusCode, 400, String(value));
         assert.deepEqual(res.body, { message: 'invalid new_countdown' });

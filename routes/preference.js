@@ -17,9 +17,9 @@ router.post('/countdown/', auth, async (req, res) => {
         });
     }
 
-    // validate countdown is a non-negative integer
+    // validate reminder days are an integer from 0 to 7
     const countdown = Number(new_countdown);
-    if (!Number.isSafeInteger(countdown) || countdown < 0) {
+    if (!Number.isSafeInteger(countdown) || countdown < 0 || countdown > 7) {
         return res.status(400).json({
             message: 'invalid new_countdown'
         });

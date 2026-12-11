@@ -266,10 +266,7 @@ components:
         - preference
       properties:
         email:
-          description: 電子郵件地址。儲存前會移除前後空白，不轉換大小寫。目前不檢查電子郵件格式，也不寄送驗證信。
-          allOf:
-            - $ref: "#/components/schemas/NonBlankString"
-          example: student@example.com
+          $ref: "#/components/schemas/EmailInput"
         password:
           $ref: "#/components/schemas/PasswordInput"
         name:
@@ -286,9 +283,6 @@ components:
         - password
       properties:
         email:
-          description: 註冊時使用的電子郵件地址。比對前會移除前後空白，不轉換大小寫。
-          allOf:
-            - $ref: "#/components/schemas/NonBlankString"
-          example: student@example.com
+          $ref: "#/components/schemas/EmailInput"
         password:
           $ref: "#/components/schemas/PasswordInput"
