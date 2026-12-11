@@ -3,13 +3,30 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "start": "node ./bin/www --watch"
+    "test": "node --test",
+    "test:integration": "node --test test/mongodb.integration.test.js",
+    "start": "node ./bin/www",
+    "dev": "node --watch ./bin/www",
+    "docs:check": "node --test test/docs.test.js"
   },
   "dependencies": {
+    "bcrypt": "^6.0.0",
+    "connect-mongo": "^6.0.0",
     "cookie-parser": "~1.4.4",
     "debug": "~2.6.9",
-    "express": "~4.16.1",
+    "dotenv": "^18.0.10",
+    "express": "^4.22.3",
+    "express-session": "^1.19.0",
     "http-errors": "~1.6.3",
-    "morgan": "~1.9.1"
+    "mongodb": "^7.10.0",
+    "morgan": "^1.12.1",
+    "swagger-jsdoc": "6.2.8",
+    "swagger-ui-express": "^5.0.1"
+  },
+  "allowScripts": {
+    "bcrypt@6.0.0": true
+  },
+  "devDependencies": {
+    "@apidevtools/swagger-parser": "^13.1.0"
   }
 }

@@ -1,0 +1,294 @@
+paths:
+  /signup/:
+    post:
+      summary: 註冊帳號
+      description: 建立帳號與初始倒數設定（單位為天）；註冊後需另行登入。
+      tags:
+        - User
+      operationId: signup
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignupInput"
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/SignupInput"
+      responses:
+        "200":
+          $ref: "#/components/responses/Success"
+        "400":
+          description: 註冊欄位不合法、密碼超過 72 UTF-8 bytes 或 email 已存在。欄位驗證失敗回傳 JSON，請求解析失敗回傳 HTML。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                invalidEmail:
+                  value:
+                    message: invalid email
+                invalidPassword:
+                  value:
+                    message: invalid password
+                passwordTooLong:
+                  value:
+                    message: password must not exceed 72 UTF-8 bytes
+                invalidName:
+                  value:
+                    message: invalid name
+                invalidPreference:
+                  value:
+                    message: invalid preference
+                emailAlreadyExists:
+                  value:
+                    message: email already exists
+            text/html:
+              schema:
+                $ref: "#/components/schemas/HtmlError"
+        "401":
+          description: 目前 Session 已登入，不能註冊其他帳號。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: Cannot signup when logged in
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedEncoding"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /login/:
+    post:
+      summary: 登入帳號
+      description: 驗證帳號密碼並建立登入 Session，請在未登入狀態下呼叫。
+      tags:
+        - User
+      operationId: login
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/AccountOrigin"
+        - $ref: "#/components/parameters/AccountReferer"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginInput"
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/LoginInput"
+      responses:
+        "200":
+          description: 登入成功。
+          headers:
+            Set-Cookie:
+              description: 登入憑證，名稱為 session、路徑為 /、有效期限一天，設有 HttpOnly 與 SameSite=Lax；正式環境另設 Secure，須透過 HTTPS 使用。
+              schema:
+                type: string
+              example: session=s%3Aexample.signature; Path=/; HttpOnly; SameSite=Lax
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: success
+        "400":
+          description: email 或密碼不合法，或密碼超過 72 UTF-8 bytes。欄位驗證失敗回傳 JSON，請求解析失敗回傳 HTML。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                invalidEmail:
+                  value:
+                    message: invalid email
+                invalidPassword:
+                  value:
+                    message: invalid password
+                passwordTooLong:
+                  value:
+                    message: password must not exceed 72 UTF-8 bytes
+            text/html:
+              schema:
+                $ref: "#/components/schemas/HtmlError"
+        "401":
+          description: 目前 Session 已登入，不能重複登入。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: Cannot login again when logged in
+        "403":
+          description: 請求來源不符、無效或缺少，伺服器未設定有效的 APP_ORIGIN，或帳號不存在或密碼比對失敗。來源驗證失敗時不會查詢帳號或建立登入 Session。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                invalidOrigin:
+                  value:
+                    message: invalid request origin
+                invalidCredentials:
+                  value:
+                    message: login failed
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedEncoding"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /logout/:
+    post:
+      summary: 登出帳號
+      description: 銷毀 Session 並清除 Cookie，可在已登入或未登入狀態下呼叫。
+      tags:
+        - User
+      operationId: logout
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/AccountOrigin"
+        - $ref: "#/components/parameters/AccountReferer"
+      responses:
+        "200":
+          description: 登出成功。
+          headers:
+            Set-Cookie:
+              description: 將 session Cookie 的到期時間設為過去，並以 / 路徑、HttpOnly 與 SameSite=Lax 清除；正式環境另包含 Secure。
+              schema:
+                type: string
+              example: session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly;
+                SameSite=Lax
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: logout success
+        "400":
+          description: 請求內容解析失敗，回傳 HTML 錯誤頁。
+          content:
+            text/html:
+              schema:
+                $ref: "#/components/schemas/HtmlError"
+        "403":
+          description: 請求來源不符合允許來源、來源無效或缺少，或伺服器未設定有效的 APP_ORIGIN；不會銷毀 Session。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: invalid request origin
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedEncoding"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /user:
+    get:
+      summary: 查詢使用者資料
+      description: 取得目前登入使用者的公開資料，不包含密碼雜湊。
+      tags:
+        - User
+      operationId: getUser
+      responses:
+        "200":
+          description: 查詢成功；使用者不存在時 userData 為 null。
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - message
+                  - userData
+                properties:
+                  message:
+                    type: string
+                    example: OK
+                  userData:
+                    $ref: "#/components/schemas/User"
+              examples:
+                found:
+                  value:
+                    message: OK
+                    userData:
+                      name: 同學
+                      email: student@example.com
+                      preference: 3
+                      createdAt: "2026-12-01T00:00:00.000Z"
+                      updateAt: null
+                missing:
+                  value:
+                    message: OK
+                    userData: null
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+components:
+  parameters:
+    AccountOrigin:
+      name: Origin
+      in: header
+      required: false
+      description: |
+        請求來源，值須符合伺服器 APP_ORIGIN，格式為 scheme + host + port，不含路徑。
+        Origin 與 Referer 至少需提供一個；本欄僅因允許 Referer 備援而標示為非必填。
+        若有提供 Origin，即以此值驗證，不會回退使用 Referer。
+        瀏覽器會管理此 header；非瀏覽器客戶端須自行傳送來源資訊。
+      schema:
+        type: string
+      example: http://localhost:3000
+    AccountReferer:
+      name: Referer
+      in: header
+      required: false
+      description: |
+        僅在完全未提供 Origin 時使用的備援來源，須為不含帳號密碼的有效 HTTP(S) URL，其 origin 須符合 APP_ORIGIN。
+        可包含頁面路徑與查詢參數。若 Origin 與 Referer 皆缺少，請求會被拒絕。
+      schema:
+        type: string
+        format: uri
+      example: http://localhost:3000/docs/
+  schemas:
+    SignupInput:
+      type: object
+      required:
+        - email
+        - password
+        - name
+        - preference
+      properties:
+        email:
+          description: 電子郵件地址。儲存前會移除前後空白，不轉換大小寫。目前不檢查電子郵件格式，也不寄送驗證信。
+          allOf:
+            - $ref: "#/components/schemas/NonBlankString"
+          example: student@example.com
+        password:
+          $ref: "#/components/schemas/PasswordInput"
+        name:
+          description: 顯示名稱。儲存前會移除前後空白。
+          allOf:
+            - $ref: "#/components/schemas/NonBlankString"
+          example: 同學
+        preference:
+          $ref: "#/components/schemas/CountdownInput"
+    LoginInput:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          description: 註冊時使用的電子郵件地址。比對前會移除前後空白，不轉換大小寫。
+          allOf:
+            - $ref: "#/components/schemas/NonBlankString"
+          example: student@example.com
+        password:
+          $ref: "#/components/schemas/PasswordInput"

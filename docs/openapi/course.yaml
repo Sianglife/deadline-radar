@@ -1,0 +1,209 @@
+paths:
+  /course/:
+    get:
+      summary: 查詢課程清單
+      description: 取得目前登入使用者的所有課程。
+      tags:
+        - Course
+      operationId: listCourses
+      responses:
+        "200":
+          description: 查詢成功。沒有課程時，`courses` 為空陣列。
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - message
+                  - courses
+                properties:
+                  message:
+                    type: string
+                    example: success
+                  courses:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Course"
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    patch:
+      summary: 修改課程名稱
+      description: 修改目前登入使用者所擁有課程的名稱。
+      tags:
+        - Course
+      operationId: updateCourse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCourseInput"
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/UpdateCourseInput"
+      responses:
+        "200":
+          description: 課程修改成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: update course success
+        "400":
+          description: course_id 格式不合法或 course_name 不是非空白字串。欄位驗證失敗回傳 JSON，請求解析失敗回傳 HTML。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                invalidCourseId:
+                  value:
+                    message: invalid course_id
+                invalidCourseName:
+                  value:
+                    message: invalid course_name
+            text/html:
+              schema:
+                $ref: "#/components/schemas/HtmlError"
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "404":
+          $ref: "#/components/responses/CourseNotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedEncoding"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      summary: 刪除課程
+      description: 刪除目前登入使用者所擁有的課程，並一併刪除該課程下自己的任務。
+      tags:
+        - Course
+      operationId: deleteCourse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteCourseInput"
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/DeleteCourseInput"
+      responses:
+        "200":
+          description: 課程及其所屬任務的刪除交易已提交成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: delete course success
+        "400":
+          description: course_id 格式不合法。欄位驗證失敗回傳 JSON，請求解析失敗回傳 HTML。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: invalid course_id
+            text/html:
+              schema:
+                $ref: "#/components/schemas/HtmlError"
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "404":
+          $ref: "#/components/responses/CourseNotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedEncoding"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /course/new/:
+    post:
+      summary: 新增課程
+      description: 為目前登入使用者建立課程，供後續新增任務使用。
+      tags:
+        - Course
+      operationId: createCourse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCourseInput"
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/CreateCourseInput"
+      responses:
+        "200":
+          description: 課程新增成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - message
+                  - course_id
+                properties:
+                  message:
+                    type: string
+                    example: add course success
+                  course_id:
+                    $ref: "#/components/schemas/ObjectId"
+        "400":
+          description: course_name 不是非空白字串。欄位驗證失敗回傳 JSON，請求解析失敗回傳 HTML。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: invalid course_name
+            text/html:
+              schema:
+                $ref: "#/components/schemas/HtmlError"
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedEncoding"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+components:
+  schemas:
+    UpdateCourseInput:
+      type: object
+      required:
+        - course_id
+        - course_name
+      properties:
+        course_id:
+          $ref: "#/components/schemas/ObjectId"
+        course_name:
+          description: 至少包含一個非空白字元，儲存前會移除前後空白。
+          allOf:
+            - $ref: "#/components/schemas/NonBlankString"
+          example: 進階資料結構
+    DeleteCourseInput:
+      type: object
+      required:
+        - course_id
+      properties:
+        course_id:
+          $ref: "#/components/schemas/ObjectId"
+    CreateCourseInput:
+      type: object
+      required:
+        - course_name
+      properties:
+        course_name:
+          description: 至少包含一個非空白字元，儲存前會移除前後空白。
+          allOf:
+            - $ref: "#/components/schemas/NonBlankString"
+          example: 資料結構

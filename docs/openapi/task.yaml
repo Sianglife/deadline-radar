@@ -1,0 +1,268 @@
+paths:
+  /task/:
+    get:
+      summary: 查詢任務清單
+      description: 取得目前登入使用者的所有任務。
+      tags:
+        - Task
+      operationId: listTasks
+      responses:
+        "200":
+          description: 查詢成功。沒有任務時，`tasks` 為空陣列。
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - message
+                  - tasks
+                properties:
+                  message:
+                    type: string
+                    example: success
+                  tasks:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Task"
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    patch:
+      summary: 修改任務
+      description: 修改目前登入使用者所擁有任務的指定欄位，未提供的欄位保留原值；移入的課程須屬於自己。
+      tags:
+        - Task
+      operationId: updateTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTaskInput"
+            example:
+              task_id: 507f1f77bcf86cd799439012
+              title: 作業一（更新）
+              description: ""
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/UpdateTaskInput"
+      responses:
+        "200":
+          description: 任務修改成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: update task success
+        "400":
+          description: 任務欄位不合法、截止時間格式或日曆日期錯誤、目標課程不存在或不屬於自己，或沒有可更新的欄位。欄位驗證失敗回傳 JSON，請求解析失敗回傳 HTML。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                invalidTaskId:
+                  value:
+                    message: invalid task_id
+                invalidTitle:
+                  value:
+                    message: invalid title
+                invalidEndTime:
+                  value:
+                    message: invalid endTime
+                invalidCourseId:
+                  value:
+                    message: invalid course_id
+                invalidDescription:
+                  value:
+                    message: invalid description
+                invalidType:
+                  value:
+                    message: invalid type
+                invalidTaskType:
+                  value:
+                    message: invalid task type
+                noFieldsToUpdate:
+                  value:
+                    message: no task fields to update
+                courseNotFound:
+                  value:
+                    message: course_id not found
+            text/html:
+              schema:
+                $ref: "#/components/schemas/HtmlError"
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "404":
+          $ref: "#/components/responses/TaskNotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedEncoding"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      summary: 刪除任務
+      description: 刪除目前登入使用者所擁有的任務，保留所屬課程。
+      tags:
+        - Task
+      operationId: deleteTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteTaskInput"
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/DeleteTaskInput"
+      responses:
+        "200":
+          description: 任務刪除成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: delete task success
+        "400":
+          description: task_id 格式不合法。欄位驗證失敗回傳 JSON，請求解析失敗回傳 HTML。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: invalid task_id
+            text/html:
+              schema:
+                $ref: "#/components/schemas/HtmlError"
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "404":
+          $ref: "#/components/responses/TaskNotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedEncoding"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /task/add:
+    post:
+      summary: 新增任務
+      description: 在目前登入使用者所擁有的課程下建立任務，設定標題、截止時間與類型，並可附加說明。
+      tags:
+        - Task
+      operationId: createTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTaskInput"
+            example:
+              title: 資料結構作業一
+              endTime: 2026-12-14T23:59:00+08:00
+              course_id: 507f1f77bcf86cd799439011
+              description: 完成第一章習題
+              type: homework
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/CreateTaskInput"
+      responses:
+        "200":
+          description: 任務新增成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - message
+                  - task_id
+                properties:
+                  message:
+                    type: string
+                    example: add task success
+                  task_id:
+                    allOf:
+                      - $ref: "#/components/schemas/ObjectId"
+                    example: 507f1f77bcf86cd799439012
+        "400":
+          description: 必填欄位缺漏、任務欄位或截止時間不合法，或目標課程不存在／不屬於自己。欄位驗證失敗回傳 JSON，請求解析失敗回傳 HTML。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                invalidTitle:
+                  value:
+                    message: invalid title
+                invalidEndTime:
+                  value:
+                    message: invalid endTime
+                invalidCourseId:
+                  value:
+                    message: invalid course_id
+                invalidDescription:
+                  value:
+                    message: invalid description
+                invalidType:
+                  value:
+                    message: invalid type
+                invalidTaskType:
+                  value:
+                    message: invalid task type
+                courseNotFound:
+                  value:
+                    message: course_id not found
+            text/html:
+              schema:
+                $ref: "#/components/schemas/HtmlError"
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedEncoding"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+components:
+  schemas:
+    UpdateTaskInput:
+      allOf:
+        - $ref: "#/components/schemas/TaskFields"
+        - type: object
+          required:
+            - task_id
+          properties:
+            task_id:
+              $ref: "#/components/schemas/ObjectId"
+          anyOf:
+            - required:
+                - title
+            - required:
+                - endTime
+            - required:
+                - course_id
+            - required:
+                - description
+            - required:
+                - type
+    DeleteTaskInput:
+      type: object
+      required:
+        - task_id
+      properties:
+        task_id:
+          $ref: "#/components/schemas/ObjectId"
+    CreateTaskInput:
+      allOf:
+        - $ref: "#/components/schemas/TaskFields"
+        - type: object
+          required:
+            - title
+            - endTime
+            - course_id
+            - type

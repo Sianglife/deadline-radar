@@ -8,13 +8,13 @@ Deadline Radar 的後端使用 MongoDB Atlas 作為雲端資料庫，透過 Node
 
 > 最後更新：2026/12/10
 >
-> 後端實作參考版本：[`feat/backend`（commit `17a9b72`）](https://github.com/Sianglife/deadline-radar/tree/17a9b72)
+> 後端實作參考版本：[`feat/backend`（commit `3c1b708`）](https://github.com/Sianglife/deadline-radar/tree/3c1b708)
 >
-> 主分支進度基準：[`main`（commit `13e5f8a`）](https://github.com/Sianglife/deadline-radar/tree/13e5f8a)
+> 原資料設計與 TronClass PoC 參考版本：[`main`（commit `13e5f8a`）](https://github.com/Sianglife/deadline-radar/tree/13e5f8a)，僅作為設計來源，不代表目前主分支版本。
 >
-> 本文件依據既有資料庫設計、MongoDB Compass 範例資料及上述版本的 Code Review 結果整理。基本後端 API、Email 唯一索引及課程與任務的交易機制已於 backend 分支實作，但截至上述基準尚未合入 `main`。`main` 已包含 TronClass 研究、匯入設計及 PoC，正式匯入 API 尚未實作。
+> 本文件依據既有資料庫設計、MongoDB Compass 範例資料及上述 backend 版本的程式與測試整理。基本後端 API、Email 唯一索引、課程與任務的 Transaction 機制及登入安全改善已實作。TronClass 已有研究、匯入設計及 PoC，正式匯入 API 尚未實作。
 >
-> 除非另有說明，本文的「已實作」指 backend 參考版本已有對應程式碼，不代表已合入主分支或通過部署驗收。實作進度與待確認事項詳見第 8 節。
+> 本文的「已實作／已完成」指 backend 參考版本已有對應程式碼；測試結果另行標示，不代表已合入主分支或通過真實資料庫及部署驗收。實作進度與待驗收事項詳見第 8 節。
 
 ### 1.1 使用技術
 
@@ -24,22 +24,23 @@ Deadline Radar 的後端使用 MongoDB Atlas 作為雲端資料庫，透過 Node
 | MongoDB Driver | 資料庫連線及 CRUD 操作 |
 | bcrypt | 使用者密碼雜湊 |
 | express-session | 登入狀態管理 |
-| connect-mongodb-session | Session 資料儲存 |
+| connect-mongo | Session 資料儲存，保留既有 Session 文件格式 |
 | dotenv | 環境變數管理 |
 
 ### 1.2 資料庫配置
 
-目前使用三個 Database，分別儲存業務資料、測試資料及登入 Session。
+業務資料與應用程式 Session 使用以下 Database；`deadline_radar_test` 保留作手動範例資料環境，自動整合測試則另建隨機命名的隔離資料庫。
 
 | Database | Collection | 用途 |
 | --- | --- | --- |
 | `deadline_radar` | `users` | 使用者帳號及個人偏好設定 |
 | `deadline_radar` | `courses` | 使用者的課程資料 |
 | `deadline_radar` | `tasks` | 作業、考試及截止事項 |
-| `deadline_radar_test` | `users` | 測試使用者資料 |
-| `deadline_radar_test` | `courses` | 測試課程資料 |
-| `deadline_radar_test` | `tasks` | 測試任務資料 |
+| `deadline_radar_test` | `users` | 手動範例使用者資料 |
+| `deadline_radar_test` | `courses` | 手動範例課程資料 |
+| `deadline_radar_test` | `tasks` | 手動範例任務資料 |
 | `session` | `sessions` | 使用者登入 Session |
+| `deadline_radar_test_<隨機識別碼>` | `users`、`courses`、`tasks`、`sessions` | 自動整合測試使用，結束後刪除 |
 
 資料庫結構如下：
 
@@ -53,15 +54,22 @@ MongoDB Atlas
 │   ├── users
 │   ├── courses
 │   └── tasks
+├── deadline_radar_test_<隨機識別碼>（自動整合測試）
+│   ├── users
+│   ├── courses
+│   ├── tasks
+│   └── sessions
 └── session
     └── sessions
 ```
 
-其中 `sessions` 由 `connect-mongodb-session` 管理，不需手動建立或匯入範例資料。
+其中 `sessions` 由 `connect-mongo` 管理，不需手動建立或匯入範例資料。應用程式啟動時會等待 Session Store 連線及 `expires` TTL 索引建立完成。
 
-`deadline_radar_test` 為獨立的業務資料測試環境，使用與 `deadline_radar` 相同的 Collection 及欄位設計，避免測試資料影響既有資料。
+`deadline_radar_test` 可作為手動匯入 Sample Data 的業務資料環境，使用與 `deadline_radar` 相同的 Collection 及欄位設計。
 
-後續進行整合測試時，可透過環境變數 `MONGO_DB_NAME` 指定測試資料庫，並確認 Session 及 Email 寄送設定適當隔離。僅切換業務資料庫名稱不代表 Session 已隔離。
+自動整合測試使用 `TEST_MONGO_URI`，不讀取 `.env`，也不使用應用程式的 `MONGO_URI` 或 `MONGO_DB_NAME`。測試自行建立 `deadline_radar_test_*` 資料庫，並將 Session Store 導向同一隔離資料庫，結束後刪除；未設定 `TEST_MONGO_URI` 時會跳過。
+
+若手動啟動應用程式並以 `MONGO_DB_NAME=deadline_radar_test` 使用範例資料，Session 仍固定存於該 `MONGO_URI` 的 `session.sessions`；僅切換業務資料庫名稱不代表 Session 已隔離。
 
 backend 目前於以下操作使用 MongoDB Transaction：
 
@@ -69,9 +77,9 @@ backend 目前於以下操作使用 MongoDB Transaction：
 - 新增任務。
 - 修改任務所屬課程。
 
-新增任務及變更任務所屬課程時，後端在交易內更新目標課程的 `_taskRevision`，使任務寫入與刪課交易能透過寫入衝突機制協調，避免併發操作造成孤立任務。
+新增任務及變更任務所屬課程時，後端在 Transaction 內更新目標課程的 `_taskRevision`，使任務寫入與刪課 Transaction 能透過寫入衝突機制協調，避免併發操作造成孤立任務。
 
-環境須為支援交易的 replica set 或 sharded cluster，standalone MongoDB 不支援上述流程。MongoDB Atlas 可提供相容架構，本機測試環境亦須使用相容配置；實際部署及交易結果仍待整合測試確認。
+環境須為支援 Transaction 的 replica set 或 sharded cluster，standalone MongoDB 不支援上述流程。MongoDB Atlas 可提供相容架構，本機測試環境亦須使用相容配置；實際部署及 Transaction 結果仍待整合測試確認。
 
 ### 1.3 環境變數
 
@@ -79,6 +87,7 @@ backend 目前於以下操作使用 MongoDB Transaction：
 | --- | --- |
 | `MONGO_URI` | MongoDB 連線字串 |
 | `MONGO_DB_NAME` | 業務資料庫名稱 |
+| `TEST_MONGO_URI` | 自動整合測試專用連線字串，不透過 `.env` 載入 |
 | `SESSION_SECRET` | Session 簽章使用的密鑰 |
 | `APP_ORIGIN` | 合法網站 Origin，供請求來源驗證使用 |
 | `NODE_ENV` | 執行環境設定，影響 Session Cookie 等行為 |
@@ -86,7 +95,7 @@ backend 目前於以下操作使用 MongoDB Transaction：
 
 環境變數設定範例存放於 `.env.sample`，實際設定則存放於本機 `.env` 或部署平台的環境變數設定，不得將真實憑證提交至 GitHub。
 
-正式部署時，`APP_ORIGIN` 須與網站實際 Origin 一致，不包含額外 URL 路徑。部署於 Render 等反向代理環境時，須確認 HTTPS、Express `trust proxy` 與 Session Cookie 設定相容。目前可信代理設定及登入 Cookie 行為仍待改善與驗證。
+正式部署時，`APP_ORIGIN` 須與網站實際 Origin 一致，不包含額外 URL 路徑。production 已設定 Express `trust proxy=1`，用於 Render 終止 HTTPS 後的代理轉送。HTTPS 代理登入發出 Secure Cookie、本機 HTTP 登入及 production HTTP 不發 Cookie 的自動測試已通過；真實 Render 部署仍待驗收。若更換部署環境，須重新確認可信代理範圍。
 
 ## 2. Collections 與欄位定義
 
@@ -147,7 +156,7 @@ backend 目前於以下操作使用 MongoDB Transaction：
 | `owner` | String | 所屬使用者的 Email | 由 Session 取得 |
 | `createAt` | Date | 課程建立時間 | 建立時的時間 |
 | `updateAt` | Date / Null | 最後更新時間 | `null` |
-| `_taskRevision` | Number | 協調課程刪除與任務寫入交易的內部欄位 | 初始可省略 |
+| `_taskRevision` | Number | 協調課程刪除與任務寫入 Transaction 的內部欄位 | 初始可省略 |
 
 #### 資料限制
 
@@ -157,9 +166,9 @@ backend 目前於以下操作使用 MongoDB Transaction：
 - 使用者僅能查詢及管理自己建立的課程。
 - 不同使用者可以建立相同名稱的課程。
 - 課程與任務透過課程的 `_id` 建立關聯。
-- 刪除自己的課程時，在同一交易內刪除該課程及同一使用者的關聯任務，提交後才回傳成功；交易失敗則回滾。
-- `_taskRevision` 為後端內部交易控制欄位，不是任務數量，也不屬於使用者可編輯的課程資料。
-- 新增任務或變更任務所屬課程時，後端於交易內更新目標課程的 `_taskRevision`。
+- 刪除自己的課程時，在同一 Transaction 內刪除該課程及同一使用者的關聯任務，提交後才回傳成功；Transaction 失敗則 rollback。
+- `_taskRevision` 為後端內部 Transaction 控制欄位，不是任務數量，也不屬於使用者可編輯的課程資料。
+- 新增任務或變更任務所屬課程時，後端於 Transaction 內更新目標課程的 `_taskRevision`。
 - `_taskRevision` 不透過一般課程 API 回傳至前端。
 - 既有課程文件及 Sample Data 可省略 `_taskRevision`，無須為此遷移資料。
 
@@ -201,7 +210,7 @@ backend 目前於以下操作使用 MongoDB Transaction：
 - `course_id` 對應 `courses._id`。
 - 任務所屬課程必須屬於同一位使用者。
 - 新增或變更任務所屬課程時，後端須驗證課程是否存在及其資料歸屬。
-- 新增任務及變更任務所屬課程時，課程驗證、目標課程 `_taskRevision` 更新及任務寫入於同一交易完成；交易失敗不得保留部分寫入結果。
+- 新增任務及變更任務所屬課程時，課程驗證、目標課程 `_taskRevision` 更新及任務寫入於同一 Transaction 完成；Transaction 失敗不得保留部分寫入結果。
 - `type` 僅接受 `homework` 或 `test`。
 - 新增任務時，`description` 為選填欄位，未提供或傳入 `null` 時儲存為空字串，資料庫中仍保留此欄位。
 - 修改任務時，省略 `description` 代表保留原值；傳入 `null` 或空字串代表清空為空字串。
@@ -210,7 +219,7 @@ backend 目前於以下操作使用 MongoDB Transaction：
 
 ### 2.4 sessions
 
-儲存使用者的登入 Session，由 `express-session` 與 `connect-mongodb-session` 管理。
+儲存使用者的登入 Session，由 `express-session` 與 `connect-mongo` 管理。
 
 相關程式：
 
@@ -225,16 +234,18 @@ backend 目前於以下操作使用 MongoDB Transaction：
 
 後續課程及任務操作皆透過 Session 確認使用者身分及資料歸屬。
 
-Session 文件結構及生命週期由相關套件與應用程式設定管理，不列入業務資料的範例資料集。
+Session 文件結構及生命週期由相關套件與應用程式設定管理，不列入業務資料的範例資料集。`connect-mongo` 使用 `stringify: false`，保留既有 `{ _id, session: Object, expires: Date }` 結構；`expires` 建立 `expireAfterSeconds: 0` 的 TTL 索引。
 
 #### Session 生命週期
 
 - Server 等待業務資料庫及 Session Store 初始化完成後才開始接收 HTTP 請求。
-- 登入成功回應前等待 Session 儲存完成。
+- 帳密驗證成功後，先等待 `req.session.regenerate()` 成功，再設定 `userId` 與 `isLogin`，並等待 Session 儲存完成才回應成功。
+- 帳密錯誤時維持未登入狀態，不重新產生 Session；Session 更新或儲存失敗時回傳 HTTP 500，不發出登入 Cookie。
+- 登入及登出皆驗證請求來源；優先比對 `Origin`，僅在缺少時使用 `Referer` 的 origin，詳細規則由 OpenAPI parameters 說明。
 - 登出使用 POST API 並驗證請求來源，銷毀伺服器端 Session 後清除對應 Cookie。
 - Server 關閉時停止接收新的 HTTP 請求，並關閉業務資料庫及 Session Store 連線。
 
-上述機制已於 backend 分支實作，實際部署 Cookie 行為及關閉流程仍待驗收。登入後重新產生 Session ID 及失效帳號的 Session 處理仍待改善。
+上述機制已完成，隔離測試涵蓋 Session ID 更新、舊 Cookie 失效、失敗重試及連線初始化與關閉流程。真實資料庫及部署驗收仍見第 8.1 節；失效帳號的 Session 撤銷策略尚未實作。
 
 ## 3. 資料關聯（Data Relationships）
 
@@ -254,7 +265,7 @@ Session 文件結構及生命週期由相關套件與應用程式設定管理，
 - 每筆課程及任務僅屬於一位使用者。
 - 每筆任務須對應至一門課程。
 
-每筆任務都須對應至存在且屬於同一使用者的課程。刪除課程時，須一併刪除同一使用者的關聯任務，不得留下隸屬於已刪除或不存在課程的任務。交易協調機制見第 1.2 節。
+每筆任務都須對應至存在且屬於同一使用者的課程。刪除課程時，須一併刪除同一使用者的關聯任務，不得留下隸屬於已刪除或不存在課程的任務。Transaction 協調機制見第 1.2 節。
 
 ### 3.2 資料關聯圖
 
@@ -298,7 +309,7 @@ erDiagram
 
 MongoDB 不會自動強制執行關聯式資料庫的外鍵約束，因此資料歸屬及參照完整性須由後端程式負責驗證。
 
-圖中的 PK 表示主要識別碼，UK 表示唯一索引欄位，FK 表示邏輯上的參照欄位，而非 MongoDB 原生的外鍵約束。`_taskRevision` 為內部交易控制欄位，不改變原有資料關聯。
+圖中的 PK 表示主要識別碼，UK 表示唯一索引欄位，FK 表示邏輯上的參照欄位，而非 MongoDB 原生的外鍵約束。`_taskRevision` 為內部 Transaction 控制欄位，不改變原有資料關聯。
 
 ### 3.3 使用者資料歸屬
 
@@ -523,17 +534,19 @@ Date 格式：
 - 不需手動匯入 `sessions`。
 - 不得任意刪除或覆蓋共用資料庫中的既有資料。
 
-後端整合測試時，可於測試環境的 `.env` 設定：
+手動啟動後端並使用上述匯入的範例資料時，可於獨立開發環境的 `.env` 設定：
 
 ```dotenv
 MONGO_DB_NAME=deadline_radar_test
 ```
 
-執行整合測試前，須確認 Session 儲存及 Email 寄送設定，避免影響其他環境。
+此設定僅切換業務資料庫；Session 仍存於同一 `MONGO_URI` 的 `session.sessions`，須另行確認環境隔離。
 
-資料庫須符合第 1.2 節的交易支援要求。僅設定 `MONGO_DB_NAME` 不會使 standalone MongoDB 支援新增任務、變更任務所屬課程及刪除課程所需的交易機制。
+`npm run test:integration` 不讀取這份 `.env`，也不使用上述手動匯入的固定資料庫。請透過執行環境提供專用的 `TEST_MONGO_URI`，由測試自行建立資料與隨機命名的資料庫，結束後刪除；未設定時會跳過。Email 提醒尚未實作，後續加入時仍須維持測試隔離。
 
-既有 Sample Data 可省略 `_taskRevision`，由後端於相關交易操作中維護。依本輪 Code Review 的唯讀資料檢查，既有 30 筆範例資料的 Email 唯一性及參照關聯符合目前模型；此結果不等同 API 整合測試通過。
+資料庫須符合第 1.2 節的 Transaction 支援要求。僅設定 `MONGO_DB_NAME` 不會使 standalone MongoDB 支援新增任務、變更任務所屬課程及刪除課程所需的 Transaction 機制。
+
+既有 Sample Data 可省略 `_taskRevision`，由後端於相關 Transaction 操作中維護。依本輪 Code Review 的唯讀資料檢查，既有 30 筆範例資料的 Email 唯一性及參照關聯符合目前模型；此結果不等同 API 整合測試通過。
 
 ## 7. 資料安全與存取控制
 
@@ -545,6 +558,9 @@ MONGO_DB_NAME=deadline_radar_test
 - 新增或修改任務時驗證課程歸屬。
 - 透過 Email 唯一索引及重複鍵錯誤處理，防止相同 Email 字串重複註冊。
 - 透過 MongoDB Transaction 維持課程與任務的參照完整性。
+- 帳密驗證成功後重新產生 Session ID，再設定並儲存登入狀態，避免沿用登入前的 Session ID。
+- 帳號不存在及密碼錯誤均回傳 HTTP 403，訊息為 `login failed`。
+- 登入時驗證請求來源，來源檢查失敗不查詢帳號或建立登入 Session。
 - 登出時驗證請求來源、銷毀 Session 並清除 Cookie。
 - Session Cookie 使用 HttpOnly、SameSite=Lax，正式環境啟用 Secure。
 - 伺服器錯誤使用固定回應，避免直接揭露底層資料庫錯誤。
@@ -559,44 +575,48 @@ MONGO_DB_NAME=deadline_radar_test
 - API 不應直接向使用者揭露底層資料庫錯誤或伺服器內部資訊。
 - 部署時須確認 Session Cookie 與 HTTPS、反向代理的設定。
 - 測試資料與正式使用者資料應適當隔離。
-- 登入後應重新產生 Session ID；此項尚待實作。
+- Session ID 更新已完成；後續修改登入流程時須維持先更新、再寫入登入狀態的順序。
 - 若管理操作刪除或重置帳號，須考量同步撤銷其 Session，避免失效帳號繼續操作資料。
-- 建議公開上線前統一登入失敗回應，降低帳號枚舉風險。
+- 登入失敗回應已統一；此項不代表註冊回應或登入耗時等其他帳號枚舉管道均已消除。
 
-上述實作及注意事項仍須透過功能測試與 Code Review 驗證。
+上述已實作流程的隔離測試結果見第 8.1 節，真實資料庫與部署行為仍須另行驗收。
 
 ## 8. 實作進度及待確認事項
 
-以下依 backend commit `17a9b72` 整理目前實作進度及後續改善事項。「已實作」表示 backend 分支已有對應程式碼，不代表已合入 `main` 或通過正式部署驗收。
+以下依 backend commit `3c1b708` 整理目前實作進度及後續改善事項。「已實作／已完成」表示 backend 分支已有對應程式碼；隔離測試與真實資料庫、部署驗收分開記錄。
 
 | 項目 | 目前狀態 | 待確認／後續建議 |
 | --- | --- | --- |
-| Email 唯一性 | 已實作唯一索引及重複鍵處理 | 驗證併發註冊及索引建立流程 |
+| Email 唯一性 | 已實作唯一索引及重複鍵處理，隔離測試通過 | 真實唯一索引與併發註冊仍待整合測試驗收 |
 | Email 格式與大小寫 | 待改善 | 確認格式驗證及正規化政策 |
-| 課程級聯刪除 | 已實作 Transaction | 驗證關聯任務刪除及交易回滾 |
-| 任務寫入交易 | 已實作 | 驗證新增任務、變更課程與刪課的併發操作 |
+| 課程級聯刪除 | 已實作 Transaction，隔離測試通過 | 真實 Transaction、關聯任務刪除及 rollback 仍待整合測試驗收 |
+| 任務寫入 Transaction | 已實作，隔離測試通過 | 真實新增任務、變更課程與刪課的併發操作仍待整合測試驗收 |
 | `_taskRevision` | 已實作 | 維持內部欄位用途，既有資料無須遷移 |
 | 任務完成狀態 | 尚未實作 | 評估是否新增完成狀態，避免已完成任務持續收到提醒 |
 | 時間戳記命名 | 已實作，命名尚未統一 | 保留既有命名；若統一須同步修改程式及範例資料 |
 | Collection 驗證 | 已有程式輸入驗證 | 尚未使用 MongoDB Schema Validation，後續視需求評估 |
-| Session Store 生命週期 | 已實作 | 驗證初始化失敗及 Server 關閉流程 |
-| Session ID 更新 | 待改善 | 登入後重新產生 Session ID，降低 Session Fixation 風險 |
-| Session Cookie 部署設定 | 待改善及驗證 | 確認 Render 反向代理、HTTPS、trust proxy 與 Secure Cookie |
+| Session Store 生命週期 | 已完成，隔離測試通過 | 已涵蓋連線與 TTL 索引初始化失敗及關閉；真實資料庫仍待驗收 |
+| Session ID 更新 | 已完成，隔離測試通過 | 已涵蓋新 Cookie 登入、舊 Cookie 失效、錯誤帳密不更新及更新／儲存失敗重試 |
+| Session Cookie 部署設定 | 程式與代理測試已完成 | production 已設 trust proxy=1；真實 Render HTTPS／Secure Cookie 仍待部署驗收 |
 | 失效帳號 Session | 待改善 | 確認帳號重置或刪除後的 Session 撤銷策略 |
-| 登入失敗回應 | 待改善 | 統一失敗回應，降低帳號枚舉風險 |
-| API 文件 | 已建立 Swagger / OpenAPI | 持續確認文件與實際 API 契約一致 |
+| 登入失敗回應 | 已完成，隔離測試通過 | 帳號不存在及密碼錯誤均為 403 login failed |
+| API 文件 | 已完成 14 個端點的 Swagger / OpenAPI，文件測試通過 | 已補充登入／登出來源 Header 參數；後續修改須同步契約 |
 | Email 提醒 | 尚未實作完成 | 確認掃描條件、寄送時間及重複寄送處理方式 |
 | Seed Script | 尚未實作 | 評估新增自動化資料初始化程式 |
 | TronClass 匯入 | 已完成研究、PoC 及資料設計 | 待實作正式 Import API、唯一索引及前端預覽整合 |
 
 ### 8.1 資料庫及部署驗收項目
 
-以下項目須於獨立測試環境執行，不得直接修改正式資料庫進行測試。
+2026/12/10 於上述 backend 參考版本執行 `npm test`：152 項通過、0 項失敗、1 項 MongoDB 整合測試跳過。本次未提供 `TEST_MONGO_URI`，沒有連線真實資料庫或操作部署環境。
+
+已通過的隔離測試包含輸入驗證、日期處理、跨帳號權限、Transaction 替身的 rollback 與併發情境、真實 HTTP／MemoryStore 的登入登出與 Session ID 更新、HTTPS 代理 Cookie，以及啟停流程。OpenAPI 驗證與文件覆蓋的 10 項測試也包含於此次 `npm test`。
+
+以下核取方塊專指真實資料庫或部署環境驗收，隔離測試通過不視為這些項目完成。須於獨立測試環境執行，不得直接修改正式資料庫進行測試。
 
 - [ ] 驗證相同 Email 的併發註冊不會建立重複帳號。
 - [ ] 驗證不同使用者之間的資料隔離。
 - [ ] 驗證刪除課程時會一併刪除相關任務。
-- [ ] 驗證交易失敗時能正確回滾。
+- [ ] 驗證 Transaction 失敗時能正確 rollback。
 - [ ] 驗證新增任務與刪除課程的併發操作。
 - [ ] 驗證變更任務所屬課程與刪除課程的併發操作。
 - [ ] 驗證登入、Session 儲存及登出流程。
@@ -612,9 +632,9 @@ npm run docs:check
 npm run test:integration
 ```
 
-整合測試須使用支援 MongoDB Transaction 的獨立測試環境。
+整合測試須透過 `TEST_MONGO_URI` 指向支援 MongoDB Transaction 的獨立測試環境；此指令會建立並刪除隨機命名的測試資料庫。它不會讀取 `.env`，未設定時跳過。
 
-本輪 Code Review 已確認部分機制存在於 backend 程式碼，並回報日期驗證函式的 7 項斷言通過；上述完整套件及資料庫整合測試尚未於本輪執行。公開首頁、Swagger 與未登入請求已進行唯讀檢查，實際部署提交及登入 Cookie 尚未確認。
+真實 MongoDB Transaction、Session 資料相容性或 Render 部署仍待驗收。
 
 ## 9. TronClass 匯入擴充（規劃中）
 
@@ -662,18 +682,18 @@ TronClass 原始識別碼經驗證後統一轉換為 String 儲存，避免不�
 - 既有 Sample Data 不需立即進行資料遷移。
 - 匯入功能應維持既有 CRUD、行事曆及提醒功能的相容性。
 
-### 9.4 與既有交易機制的相容性
+### 9.4 與既有 Transaction 機制的相容性
 
 正式 TronClass Import API 須維持既有課程及任務的參照完整性。
 
 - 匯入任務時須確認目標課程存在，且屬於目前登入使用者。
-- 匯入流程須與既有 `_taskRevision` 及課程刪除交易機制相容。
+- 匯入流程須與既有 `_taskRevision` 及課程刪除 Transaction 機制相容。
 - 外部識別碼及唯一索引須能防止重複匯入及併發匯入造成的重複資料。
 - 匯入時須明確定義 Transaction 的使用範圍及失敗處理方式。
 - 已匯入任務若允許修改所屬課程或任務類型，須避免影響外部識別碼的去重機制。
 - 刪除已匯入的課程或任務後，重新匯入可能再次建立相關資料，須於操作介面提供適當說明。
 
-上述內容為整合設計要求，實際交易範圍、來源識別規則及匯入更新策略仍待團隊確認。現有匯入設計的唯一索引提案暫不變更。
+上述內容為整合設計要求，實際 Transaction 範圍、來源識別規則及匯入更新策略仍待團隊確認。現有匯入設計的唯一索引提案暫不變更。
 
 ### 9.5 相關設計文件
 
