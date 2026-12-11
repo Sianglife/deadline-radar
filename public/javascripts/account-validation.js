@@ -11,7 +11,7 @@ const accountValidation = (() => {
         passwordError(password) {
             if (!password.trim()) return '密碼不能只包含空白，請輸入密碼';
             if (new TextEncoder().encode(password).length > 72) {
-                return '密碼過長，請縮短後再試（最多 72 bytes）';
+                return '密碼最多 72 bytes；中文與表情符號會占用較多空間。';
             }
             return '';
         },
