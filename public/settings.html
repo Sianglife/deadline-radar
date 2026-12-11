@@ -1,0 +1,62 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Settings</title>
+    <link rel="stylesheet" href="stylesheets/settings_style.css">
+</head>
+<body>
+
+    <header class="navbar">
+        <h1>Deadline Radar</h1>
+    </header>
+
+    <nav>
+        <a href="index.html">行事曆</a>
+        <a href="tasks.html">我的任務</a>
+        <a href="settings.html">設定</a>
+        <button id="logout">登出</button>
+    </nav>
+
+    <main class="settings-container">
+        <h2>設定</h2>
+        <p>管理你的個人資料與課程</p>
+
+        <section class="settings-section">
+            <h3>設定</h3>
+
+            <div class="form-group">
+                <label for="userName">暱稱</label>
+                <input type="text" id="userName" name="userName" placeholder="請輸入暱稱">
+            </div>
+            <div class="form-group">
+                <label for="userEmail">電子郵件</label>
+                <input type="email" id="userEmail" disabled>
+            </div>
+            <div class="form-group">
+                <label for="reminderDays">提前提醒天數</label>
+                <input type="number" id="reminderDays" min="0" step="1" value="3">
+            </div>
+
+            <button id="saveProfileButton">儲存</button>
+        </section>
+
+        <section class="settings-section">
+            <h3>課程管理</h3>
+
+            <div class="course-add">
+                <input type="text" id="newCourseName" placeholder="輸入課程名稱">
+                <button  type="button" id="addCourseButton">＋ 新增課程</button>  
+            </div>
+            <div id="courseList">
+
+            </div>
+        </section>
+    </main>
+
+    <script src="javascripts/settings.js"></script>
+    <script src="javascripts/common.js"></script>
+</body>
+</html>

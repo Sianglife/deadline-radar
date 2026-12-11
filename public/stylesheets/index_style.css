@@ -1,0 +1,146 @@
+/* 行事曆頁面 */
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background-color: #F4F5F9;
+    color: #333333;
+}
+
+.navbar {
+    padding: 20px 40px;
+    background-color: #354B75;
+    color: white;
+}
+
+.navbar h1 {
+    margin: 0;
+}
+
+nav {
+    display: flex;
+    align-items: center;
+    gap: 30px;
+    padding: 15px 40px;
+    background-color: #E3E9F3;
+}
+
+nav a {
+    color: #354B75;
+    text-decoration: none;
+    font-weight: bold;
+}
+
+nav button {
+    margin-left: auto;
+    padding: 8px 18px;
+    border: none;
+    border-radius: 6px;
+    background-color: #354B75;
+    color: white;
+    cursor: pointer;
+}
+
+.calendar-container {
+    width: 90%;
+    max-width: 1000px;
+    margin: 40px auto;
+    padding: 25px;
+}
+
+.calendar-container h2 {
+    color: #354B75;
+    margin-bottom: 10px;
+}
+
+.calendar-container p {
+    color: #777777;
+    margin-bottom: 25px;
+}
+
+#calendar {
+    min-height: 400px;
+    padding: 20px;
+    background-color: #E3E9F3;
+    border: 1px solid #CDD6E5;
+    border-radius: 12px;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
+}
+
+.calendar-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 25px;
+}
+
+.calendar-header h3 {
+    color: #354B75;
+    font-size: 22px;
+}
+
+.calendar-header button {
+    padding: 8px 16px;
+    border: none;
+    border-radius: 6px;
+    background-color: #354B75;
+    color: white;
+    cursor: pointer;
+}
+
+.calendar-header button:hover {
+    background-color: #263958;
+}
+
+.calendar-weekdays, .calendar-days {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    text-align: center;
+}
+
+.calendar-weekdays {
+    font-weight: bold;
+    color: #354B75;
+    padding: 15px 0;
+    border-bottom: 1px solid #CDD6E5;
+}
+
+.calendar-days {
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.calendar-days div {
+    min-height: 75px;
+    padding: 10px;
+    background-color: #F4F5F9;
+    border-radius: 8px;
+    text-align: left;
+}
+
+.calendar-days .today {
+    background-color: #354B75;
+    color: white;
+    font-weight: bold;
+    border: 2px solid #263958;
+}
+
+.calendar-days div {
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.calendar-days div:hover {
+    background-color: #CDD6E5;
+}
+
+.calendar-days .selected {
+    background-color: #A9BBD8;
+    color: #263958;
+    border: 2px solid #354B75;
+    font-weight: bold;
+}

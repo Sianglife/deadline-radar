@@ -1,11 +1,44 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-Hant">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+    <title>Calender</title>
+    <link rel="stylesheet" href="stylesheets/index_style.css">
 </head>
 <body>
-    
+    <header class="navbar">
+        <h1>Deadline Radar</h1>
+    </header>
+    <nav>
+        <a href="index.html">行事曆</a>
+        <a href="tasks.html">我的任務</a>
+        <a href="settings.html">設定</a>
+        <button id="logout">登出</button>
+    </nav>
+    <main class="calendar-container">
+        <h2>我的行事曆</h2>
+        <p>開始學習吧!</p>
+
+        <div id="calendar">
+            <div class="calendar-header">
+                <button id="prevMonth">上一個月</button>
+                <h3 id="monthYear"></h3>
+                <button id="nextMonth">下一個月</button>
+            </div>
+            <div class="calendar-weekdays">
+                <div>日</div>
+                <div>一</div>
+                <div>二</div>
+                <div>三</div>
+                <div>四</div>
+                <div>五</div>
+                <div>六</div>
+            </div>
+            <div class="calendar-days" id="calendarDays"></div>
+        </div>
+    </main>
+    <script src="javascripts/calendar.js"></script>
+    <script src="javascripts/common.js"></script>
 </body>
 </html>

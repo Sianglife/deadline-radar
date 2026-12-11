@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Tasks</title>
+    <link rel="stylesheet" href="stylesheets/tasks_style.css">
+</head>
+<body>
+    <header class="navbar">
+        <h1>Deadline Radar</h1>
+    </header>
+    <nav>
+        <a href="index.html">行事曆</a>
+        <a href="tasks.html">我的任務</a>
+        <a href="settings.html">設定</a>
+        <button id="logout">登出</button>
+    </nav>
+    <main class="tasks-container">
+    <div class="tasks-header">
+        <div>
+            <h2>我的任務</h2>
+            <p>管理你的作業與考試</p>
+        </div>
+
+        <button id="addTaskButton">＋ 新增考試或作業</button>
+        <form id="taskForm" class="task-form">
+            <h3>新增考試或作業</h3>
+            <div class="form-group">
+                <label for="taskTitle">任務名稱</label>
+                <input type="text" id="taskTitle" name="taskTitle" placeholder="輸入任務名稱，例如：機率論作業" required>
+            </div>
+            <div class="form-group">
+                <label for="taskCourse">課程名稱</label>
+                <select id="taskCourse" required>
+                    <option value="">請選擇課程</option>
+                    <option value="__add_course__">＋新增課程</option>
+                </select>
+            </div>
+            <div class="form-group" id="newCourseGroup" style="display: none;">
+                <label for="newCourseName">新增課程名稱</label>
+                <input type="text" id="newCourseName" placeholder="請輸入">
+            </div>
+            <div class="form-group">
+                <label for="taskType">任務類型</label>
+                <select id="taskType">
+                    <option value="作業">作業</option>
+                    <option value="考試">考試</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="taskDeadline">截止時間</label>
+                <input type="datetime-local" id="taskDeadline" name="taskDeadline" required>
+            </div>
+            <div class="form-group">
+                <label for="taskDescription">任務描述</label>
+                <textarea id="taskDescription" name="taskDescription" placeholder="輸入備註" required></textarea>
+            </div>
+            <div class="form-buttons">
+                <button type="button" id="cancelTaskButton">取消</button>
+                <button type="submit" id="saveTaskButton">儲存</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="task-section">
+        <h2>作業</h2>
+        <div id="homeworkList"></div>   
+    </div>
+    <div class="task-section">
+        <h2>考試</h2>
+        <div id="testList"></div>
+    </div>
+    </main>
+    <script src="javascripts/tasks.js"></script>
+    <script src="javascripts/common.js"></script>
+</body>
+</html>
