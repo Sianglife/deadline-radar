@@ -4,10 +4,46 @@ var path = require('path');
 var cookieParser = require('cookie-parser');
 var logger = require('morgan');
 
-var indexRouter = require('./routes/index');
-var usersRouter = require('./routes/users');
+// session
+const session = require("express-session");
+
+// .env
+require('dotenv').config()
+
+const { store: sessionStore } = require('./lib/session-store');
+
+var taskRouter = require('./routes/task');
+var userRouter = require('./routes/user');
+var preferenceRouter = require('./routes/preference');
+var courseRouter = require('./routes/course');
 
 var app = express();
+
+if (process.env.NODE_ENV === 'production') {
+  // Render terminates HTTPS and forwards HTTP; trust only the nearest proxy.
+  app.set('trust proxy', 1);
+}
+
+// Documentation does not require a database session.
+app.use('/docs', require('./docs'));
+
+
+// session settings
+app.use(session({
+  name: "session",
+  secret: process.env.SESSION_SECRET, // 固定保存的隨機長字串
+  resave: false,
+  saveUninitialized: false,
+
+  store: sessionStore,
+
+  cookie: {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 1000 * 60 * 60 * 24, // 1 天
+  },
+}));
 
 app.use(logger('dev'));
 app.use(express.json());
@@ -15,19 +51,27 @@ app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
 app.use(express.static(path.join(__dirname, 'public')));
 
-app.use('/', indexRouter);
-app.use('/users', usersRouter);
+app.use('/task', taskRouter);
+app.use('/', userRouter);
+app.use('/prefer', preferenceRouter);
+app.use('/course', courseRouter);
 
 // catch 404 and forward to error handler
-app.use(function(req, res, next) {
+app.use((req, res, next) => {
   next(createError(404));
 });
 
 // error handler
-app.use(function(err, req, res, next) {
+app.use((err, req, res, next) => {
+  var status = err.status || 500;
+  if (status === 500) console.error(err);
+
   if (res.headersSent) return next(err);
 
-  var status = err.status || 500;
+  if (status === 500) {
+    return res.status(500).json({ message: 'ServerError' });
+  }
+
   res.status(status);
   res.sendFile(path.join(__dirname, 'views', status === 404 ? '404.html' : 'error.html'));
 });

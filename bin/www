@@ -7,6 +7,8 @@
 var app = require('../app');
 var debug = require('debug')('deadline-radar:server');
 var http = require('http');
+var { client, mongo_db_name } = require('../lib/db');
+var sessionStore = require('../lib/session-store');
 
 /**
  * Get port from environment and store in Express.
@@ -25,9 +27,76 @@ var server = http.createServer(app);
  * Listen on provided port, on all network interfaces.
  */
 
-server.listen(port);
 server.on('error', onError);
 server.on('listening', onListening);
+
+var shuttingDown = false;
+var databaseReady = client.connect().then(() => {
+  return client.db(mongo_db_name)
+    .collection('users')
+    .createIndex({ email: 1 }, { unique: true });
+});
+var startupTasks = [databaseReady, sessionStore.waitUntilReady()];
+var startupPromise = Promise.all(startupTasks);
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+startupPromise.then(() => {
+  if (!shuttingDown) server.listen(port);
+}).catch((error) => {
+  console.error('Failed to start server:', error);
+  shutdown(1);
+});
+
+/**
+ * Drain HTTP requests before closing both MongoDB clients.
+ */
+
+async function shutdown(exitCode) {
+  if (exitCode === 1) process.exitCode = 1;
+  if (shuttingDown) return;
+  shuttingDown = true;
+
+  var timeout = setTimeout(() => {
+    console.error('Shutdown timed out');
+    process.exit(1);
+  }, 10000);
+  timeout.unref();
+
+  try {
+    if (server.listening) {
+      await new Promise((resolve, reject) => {
+        server.close((error) => {
+          if (error) return reject(error);
+          resolve();
+        });
+      });
+    }
+  } catch (error) {
+    console.error('Failed to close HTTP server:', error);
+    process.exitCode = 1;
+  } finally {
+    try {
+      // Promise.all() rejects early; wait for both initializations to settle so
+      // neither connection can open after shutdown has already closed it.
+      await Promise.allSettled(startupTasks);
+      var closeTasks = [
+        { name: 'MongoDB client', close: () => client.close() },
+        { name: 'session store client', close: () => sessionStore.close() },
+      ];
+      var results = await Promise.allSettled(closeTasks.map(task => Promise.resolve().then(task.close)));
+      results.forEach((result, index) => {
+        if (result.status === 'rejected') {
+          console.error(`Failed to close ${closeTasks[index].name}:`, result.reason);
+          process.exitCode = 1;
+        }
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+}
 
 /**
  * Normalize a port into a number, string, or false.
@@ -55,7 +124,9 @@ function normalizePort(val) {
 
 function onError(error) {
   if (error.syscall !== 'listen') {
-    throw error;
+    console.error(error);
+    shutdown(1);
+    return;
   }
 
   var bind = typeof port === 'string'
@@ -66,14 +137,15 @@ function onError(error) {
   switch (error.code) {
     case 'EACCES':
       console.error(bind + ' requires elevated privileges');
-      process.exit(1);
+      shutdown(1);
       break;
     case 'EADDRINUSE':
       console.error(bind + ' is already in use');
-      process.exit(1);
+      shutdown(1);
       break;
     default:
-      throw error;
+      console.error(error);
+      shutdown(1);
   }
 }
 

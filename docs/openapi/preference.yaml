@@ -1,0 +1,113 @@
+paths:
+  /prefer/countdown/:
+    post:
+      summary: 修改倒數設定
+      description: 修改目前登入使用者的倒數設定，單位為天。
+      tags:
+        - Preference
+      operationId: updateCountdown
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CountdownRequest"
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/CountdownRequest"
+      responses:
+        "200":
+          description: 倒數設定修改成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: update countdown success
+        "400":
+          description: new_countdown 缺漏、型別不合法，或轉換後不是非負安全整數。欄位驗證失敗回傳 JSON，請求解析失敗回傳 HTML。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: invalid new_countdown
+            text/html:
+              schema:
+                $ref: "#/components/schemas/HtmlError"
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "404":
+          $ref: "#/components/responses/UserNotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedEncoding"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /prefer/name/:
+    post:
+      summary: 修改顯示名稱
+      description: 修改目前登入使用者的顯示名稱。
+      tags:
+        - Preference
+      operationId: updateName
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NameRequest"
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/NameRequest"
+      responses:
+        "200":
+          description: 顯示名稱修改成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: update name success
+        "400":
+          description: new_name 缺漏或不是非空白字串。欄位驗證失敗回傳 JSON，請求解析失敗回傳 HTML。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                message: invalid new_name
+            text/html:
+              schema:
+                $ref: "#/components/schemas/HtmlError"
+        "403":
+          $ref: "#/components/responses/LoginRequired"
+        "404":
+          $ref: "#/components/responses/UserNotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedEncoding"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+components:
+  schemas:
+    CountdownRequest:
+      type: object
+      required:
+        - new_countdown
+      properties:
+        new_countdown:
+          $ref: "#/components/schemas/CountdownInput"
+    NameRequest:
+      type: object
+      required:
+        - new_name
+      properties:
+        new_name:
+          description: 至少包含一個非空白字元，儲存前會移除前後空白。
+          allOf:
+            - $ref: "#/components/schemas/NonBlankString"
+          example: 新名稱

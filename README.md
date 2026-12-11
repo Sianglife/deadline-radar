@@ -1,8 +1,91 @@
 # deadline-radar
 
+
 ## 執行
+
+需要 Node.js **22.19.0 以上**及 npm，以符合目前鎖檔中的開發與測試依賴需求。
+
+MongoDB 須使用支援 Transaction 的 **replica set 或 sharded cluster**。新增任務、變更任務所屬課程及刪除課程會使用 Transaction；standalone MongoDB 無法支援這些操作。
+
+先安裝依賴：
+
+```sh
+npm ci
 ```
+
+將 [.env.sample](.env.sample) 複製為 `.env`，依環境填入以下設定：
+
+| 變數 | 設定方式 |
+| --- | --- |
+| `MONGO_URI` | 必填，指向上述支援 Transaction 的 MongoDB 連線字串。 |
+| `SESSION_SECRET` | 必填，固定保存的隨機密鑰；可用下方指令產生。 |
+| `MONGO_DB_NAME` | 主要資料庫名稱，未設定時預設為 `deadline_radar`；Session 固定存於 `session.sessions`。 |
+| `APP_ORIGIN` | 允許登入與登出的來源，格式為 scheme + host + port，不含路徑；開發環境未設定時預設為 `http://localhost:3000`，正式環境必填。 |
+
+產生 `SESSION_SECRET` 後，將輸出填入 `.env`，後續啟動沿用同一值：
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+完成設定後啟動：
+
+```sh
 npm run start
 ```
 
-跑在localhost:3000
+預設執行於 [http://localhost:3000](http://localhost:3000)。
+
+啟動時會等待主要資料庫連線、email 唯一索引及 Session Store 的連線與 TTL 索引完成，任一初始化失敗就停止啟動。關閉時會先停止 HTTP 請求，再釋放主要資料庫與 Session Store 的兩個 client。
+
+## API 文件
+
+啟動後開啟 [Swagger UI](http://localhost:3000/docs/)，以 User、Course、Task、Preference 四組呈現全部 14 個端點。
+完整 OpenAPI 規格位於 [openapi.json](http://localhost:3000/docs/openapi.json)。
+
+使用 Try it out 時，先呼叫 `/login/` 登入，再操作其他端點；瀏覽器會自動保存及攜帶同源的 `session` Cookie，無須手動在 Authorize 輸入。
+註冊不會自動登入；建立任務前，先建立課程並使用回傳的 `course_id`。
+
+`POST /login/` 與 `POST /logout/` 必須攜帶符合伺服器 `APP_ORIGIN` 的 `Origin` header；僅在未提供 `Origin` 時，才改以 `Referer` URL 的 origin 驗證。若 `Origin` 已提供但無效或不符，即使 `Referer` 正確也會拒絕；兩者皆缺少同樣回傳 `403 invalid request origin`。瀏覽器會管理來源 header；使用 curl 等非瀏覽器客戶端時，須自行傳送，例如 `Origin: http://localhost:3000`。詳細規則見 Swagger UI 的 parameters 說明。
+
+本機 curl 範例（請先註冊範例帳號；正式環境請將網址與 `Origin` 換成實際 HTTPS 網址及 `APP_ORIGIN`）：
+
+```sh
+# 登入並保存 Cookie
+curl -c session.cookies -X POST 'http://localhost:3000/login/' -H 'Origin: http://localhost:3000' -H 'Content-Type: application/json' --data '{"email":"student@example.com","password":"example-password"}'
+
+# 攜帶 Cookie 登出，並更新 Cookie 檔案
+curl -b session.cookies -c session.cookies -X POST 'http://localhost:3000/logout/' -H 'Origin: http://localhost:3000'
+```
+
+文件由 `swagger-jsdoc` 組合 `docs/openapi/*.yaml`，並透過 `swagger-ui-express` 顯示。新增或修改路由時，同步更新對應 YAML；共用資料結構與錯誤回應放在 `schemas.yaml`。
+文件路由不要求登入；Try it out 會實際讀寫 API 資料。正式環境的 Session Cookie 需要 HTTPS。
+
+## Render 部署
+
+正式環境請設定 `NODE_ENV=production`，並將 `APP_ORIGIN` 設為網站對外的 HTTPS origin（例如 `https://deadline-radar.onrender.com`，不含路徑），供登入與登出的來源檢查使用。
+
+Render 在代理端終止 HTTPS，再透過 HTTP 轉送給 Express。在`production` 環境設定 `trust proxy=1`，信任最靠近應用程式的代理提供的 `X-Forwarded-Proto`，讓 HTTPS 登入能發出帶有 `Secure` 的 Session Cookie。
+目前的設計為適用 Render 的部署環境，若換其他部署平臺，須依照流程再修改信任範圍。
+
+## 測試
+
+執行 `npm test` 可跑完整測試，涵蓋四組路由的正常流程、輸入驗證、未登入與跨帳號權限、密碼處理、截止時間、500 回應、刪課 Transaction rollback 及啟動流程。
+
+執行 `node --test test/proxy-login.test.js` 可驗證正式環境的 HTTPS 代理登入會發出 Secure Cookie，並能攜帶 Cookie 存取 `/user`；也涵蓋正式環境 HTTP 不發出 Cookie，以及本機 HTTP 登入。
+
+執行 `npm run docs:check` 可驗證 OpenAPI 規格、全部 14 個端點的文件覆蓋、文件頁面與靜態資源，以及實際 HTTP／Cookie 登入登出流程。
+
+預設測試使用隔離的記憶體資料庫替身與 Session MemoryStore，不讀取 `.env`，也不使用應用程式的 `MONGO_URI`。未設定 `TEST_MONGO_URI` 時，MongoDB 整合測試會標示為跳過。
+
+執行 MongoDB 整合測試時，將 `TEST_MONGO_URI` 設為專用測試 replica set 或 sharded cluster 的連線字串，再執行 `npm run test:integration`。測試會建立隨機命名的 `deadline_radar_test_*` 資料庫，結束後刪除。
+
+## LLM Usage
+### Backend
++ API Routes 人工實作 user、task 後，由 LLM 重複生成其他功能的 CURD API 端點，再由人工審核
++ 由 LLM 檢查是否有可改善的程式流程，下列為已採納者
+    + API Routes 中，輸入資料審核流程
+    + 讓整個 Server 共用 MongoDB 的 client（額外人工查資料研究，LLM 負責修改 bin/www 部分）
+    + 避免更新、刪除等 DB 操作的時間差，造成資料重複或遺失對應的情況，LLM 建議修改透過 Transaction() 實作
++ Swagger Docs
++ Test File
