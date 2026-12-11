@@ -61,6 +61,13 @@ body{
     cursor: pointer;
 }
 
+.field-hint {
+    display: block;
+    margin-top: 8px;
+    color: #555555;
+    line-height: 1.5;
+}
+
 .login-container button:hover {
     background-color: #263958;
 }
