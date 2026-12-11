@@ -8,7 +8,7 @@
         "scripting"
     ],
     "host_permissions": [
-        "http://localhost:3000/*"
+        "https://deadline-radar-ls0q.onrender.com/*"
     ],
     "action": {
         "default_popup": "popup.html"
