@@ -73,7 +73,9 @@ curl -b session.cookies -c session.cookies -X POST 'http://localhost:3000/logout
 - 每筆課程及任務使用同一 Transaction；不同項目可分別提交。500 回應的 `partialImportPossible: true` 表示前面的項目可能已寫入，可重試整批。需要 replica set 或 sharded cluster。
 - 匯入任務仍可修改課程與類型；因兩者屬於去重鍵，修改後重匯可建立原來源任務。刪除本地資料後重匯也可能重建；來源消失不會自動刪除本地資料。
 
-手動驗證可在 Swagger UI 登入後，於 Import 群組送出範例：第一次應新增一個課程及一筆任務；再次送出應回傳 `tasksUnchanged: 1`。修改標題或日期後再送出應回傳 `tasksUpdated: 1`。正式前端的預覽確認頁仍須另外整合，PoC 預覽頁目前不會呼叫此 API。
+手動驗證可在 Swagger UI 登入後，於 Import 群組送出範例：第一次應新增一個課程及一筆任務；再次送出應回傳 `tasksUnchanged: 1`。修改標題或日期後再送出應回傳 `tasksUpdated: 1`。
+
+PoC 預覽頁已移至 Express 的 [匯入預覽頁](http://localhost:3000/import.html)，擴充功能連動及測試步驟見 [PoC README](poc/tronclass/README.md)。目前預覽頁只接收及顯示資料，尚未呼叫匯入 API。
 
 ## Render 部署
 
