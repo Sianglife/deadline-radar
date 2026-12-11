@@ -232,7 +232,7 @@ flowchart TD
 
 ## 12. 重現方式及後續驗收
 
-原研究使用 PoC v0.2.0 的 `site/import.html` 與 port 5500。現行 v0.3.0 已將預覽頁移至 Express 的 `public/import.html`，在專案根目錄設定環境並執行 `npm start`，再載入或重新載入 Chrome 擴充功能。正常登入 TronClass 後取得待辦並按匯入，應開啟 `http://localhost:3000/import.html`；完整步驟見 [PoC README](../poc/tronclass/README.md)。正式環境需另外測試：
+原研究使用 PoC v0.2.0 的 `site/import.html` 與 port 5500。現行 v0.3.0 已將預覽頁移至 Express 的 `public/import.html`。載入 `poc/tronclass/extension/` 後，正常登入 TronClass、取得待辦並按匯入，應開啟 `https://deadline-radar-ls0q.onrender.com/import.html`。本機開發則在專案根目錄設定環境、執行 `npm start`，並載入 `poc/tronclass/extension-localhost/`，預覽頁為 `http://localhost:3000/import.html`；完整步驟見 [PoC README](../poc/tronclass/README.md)。正式環境需另外測試：
 
 - [ ] 未登入 Deadline Radar 時不得寫入資料庫
 - [ ] 同一批資料匯入兩次不重複新增

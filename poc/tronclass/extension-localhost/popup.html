@@ -1,0 +1,43 @@
+
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>Deadline Radar</title>
+
+    <style>
+        body {
+            width: 340px;
+            padding: 16px;
+            font: 14px system-ui;
+        }
+
+        button {
+            padding: 10px;
+            width: 100%;
+            margin: 6px 0;
+        }
+
+        ul {
+            max-height: 240px;
+            overflow: auto;
+            padding-left: 20px;
+        }
+    </style>
+</head>
+
+<body>
+    <h2>Deadline Radar</h2>
+
+    <button id="fetch">取得待辦事項</button>
+
+    <p id="status"></p>
+    <ul id="list"></ul>
+
+    <button id="send" disabled>
+        匯入 Deadline Radar
+    </button>
+
+    <script src="popup.js"></script>
+</body>
+</html>

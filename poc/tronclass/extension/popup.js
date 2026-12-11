@@ -1,5 +1,6 @@
 
 const get = id => document.getElementById(id);
+const previewOrigin = new URL(chrome.runtime.getManifest().host_permissions[0]).origin;
 
 let items = [];
 
@@ -92,7 +93,7 @@ get('send').onclick = async () => {
     get('send').disabled = true;
 
     try {
-        const url = 'http://localhost:3000/import.html';
+        const url = `${previewOrigin}/import.html`;
 
         const tab = await chrome.tabs.create({
             url,
@@ -109,9 +110,9 @@ get('send').onclick = async () => {
                         tabId: tab.id
                     },
 
-                    func: payload => {
+                    func: (payload, expectedOrigin) => {
                         if (
-                            location.origin !== 'http://localhost:3000' ||
+                            location.origin !== expectedOrigin ||
                             location.pathname !== '/import.html'
                         ) {
                             return false;
@@ -129,7 +130,7 @@ get('send').onclick = async () => {
                         return true;
                     },
 
-                    args: [items]
+                    args: [items, previewOrigin]
                 });
 
                 if (r?.result === true) {
@@ -145,7 +146,7 @@ get('send').onclick = async () => {
         }
 
         if (!delivered) {
-            throw Error('無法傳遞資料，請確認 Deadline Radar 已在 localhost:3000 啟動');
+            throw Error(`無法傳遞資料，請確認 ${previewOrigin}/import.html 可正常開啟`);
         }
 
         await chrome.tabs.update(tab.id, {

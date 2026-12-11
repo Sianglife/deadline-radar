@@ -75,7 +75,7 @@ curl -b session.cookies -c session.cookies -X POST 'http://localhost:3000/logout
 
 手動驗證可在 Swagger UI 登入後，於 Import 群組送出範例：第一次應新增一個課程及一筆任務；再次送出應回傳 `tasksUnchanged: 1`。修改標題或日期後再送出應回傳 `tasksUpdated: 1`。
 
-PoC 預覽頁已移至 Express 的 [匯入預覽頁](http://localhost:3000/import.html)，擴充功能連動及測試步驟見 [PoC README](poc/tronclass/README.md)。目前預覽頁只接收及顯示資料，尚未呼叫匯入 API。
+PoC 擴充功能預設使用 Render 的 [匯入預覽頁](https://deadline-radar-ls0q.onrender.com/import.html)，位於 `poc/tronclass/extension/`；另提供 `poc/tronclass/extension-localhost/` 供 localhost:3000 開發測試。擴充功能連動及測試步驟見 [PoC README](poc/tronclass/README.md)。目前預覽頁只接收及顯示資料，尚未呼叫匯入 API。
 
 ## Render 部署
 
