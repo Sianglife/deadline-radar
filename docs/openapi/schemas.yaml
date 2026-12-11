@@ -90,6 +90,13 @@ components:
         name:
           type: string
           example: 資料結構
+        source:
+          type: string
+          enum: [manual, tronclass]
+          description: 舊的手動資料可省略此欄位。
+        externalCourseId:
+          type: string
+          description: 僅 TronClass 匯入課程具有的外部課程 ID。
         owner:
           description: 課程擁有者的電子郵件地址，由目前的登入狀態決定。
           type: string
@@ -126,6 +133,20 @@ components:
     Task:
       type: object
       properties:
+        source:
+          type: string
+          enum: [manual, tronclass]
+          description: 舊的手動資料可省略此欄位。
+        externalId:
+          type: string
+          description: 僅 TronClass 匯入任務具有的外部任務 ID。
+        syncedAt:
+          type: string
+          format: date-time
+          description: 最後成功匯入時間；手動任務不需設定。
+        notified:
+          type: boolean
+          description: 提醒狀態。重匯已有任務且截止時間延後時，由後端重設為 false；舊資料可省略此欄位。
         _id:
           $ref: "#/components/schemas/ObjectId"
         title:

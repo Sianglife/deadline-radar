@@ -87,12 +87,12 @@ get('fetch').onclick = async () => {
     }
 };
 
-// 將作業資料傳入 Deadline Radar 測試頁面
+// 將作業資料傳入 Express 提供的預覽頁面
 get('send').onclick = async () => {
     get('send').disabled = true;
 
     try {
-        const url = 'http://localhost:5500/import.html';
+        const url = 'http://localhost:3000/import.html';
 
         const tab = await chrome.tabs.create({
             url,
@@ -111,7 +111,7 @@ get('send').onclick = async () => {
 
                     func: payload => {
                         if (
-                            location.origin !== 'http://localhost:5500' ||
+                            location.origin !== 'http://localhost:3000' ||
                             location.pathname !== '/import.html'
                         ) {
                             return false;
@@ -145,7 +145,7 @@ get('send').onclick = async () => {
         }
 
         if (!delivered) {
-            throw Error('無法傳遞資料，請確認 localhost 測試網站已啟動');
+            throw Error('無法傳遞資料，請確認 Deadline Radar 已在 localhost:3000 啟動');
         }
 
         await chrome.tabs.update(tab.id, {

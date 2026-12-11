@@ -6,6 +6,8 @@
 - 設計基準：既有 Data Model（backend `0f93014`）、MongoDB Sample Data、TronClass API 實測紀錄
 - 相關文件：[Data Schema](data-schema.md)、[TronClass Research](tronclass-research.md)、[Import PoC](../poc/tronclass/README.md)
 
+> 本文件保留 PR #8 的設計提案內容；`feat/backend-tronclass-import` 分支已依本提案實作後端，現行契約見 [Import OpenAPI](openapi/import.yaml)，整合及測試方式見 [README](../README.md#tronclass-匯入)。已確認採用本文建議的大小／筆數限制；同批相同課程 ID 的名稱衝突整批拒絕。匯入任務仍可修改課程及類型，之後重匯可重建原來源任務。
+
 ## 1. 設計目的與範圍
 
 將 TronClass 待辦資料轉換為 Deadline Radar 既有的 `courses` 與 `tasks` 資料格式，使匯入資料可直接使用行事曆、待辦管理及 Email 提醒功能。

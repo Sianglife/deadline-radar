@@ -232,7 +232,7 @@ flowchart TD
 
 ## 12. 重現方式及後續驗收
 
-PoC v0.2.0 包含 extension/manifest.json、popup.html、popup.js 及 site/import.html。於 site 資料夾執行 `python -m http.server 5500`，Chrome 開發人員模式載入 extension 資料夾，正常登入 TronClass 後取得待辦並按匯入。正式環境需另外測試：
+原研究使用 PoC v0.2.0 的 `site/import.html` 與 port 5500。現行 v0.3.0 已將預覽頁移至 Express 的 `public/import.html`，在專案根目錄設定環境並執行 `npm start`，再載入或重新載入 Chrome 擴充功能。正常登入 TronClass 後取得待辦並按匯入，應開啟 `http://localhost:3000/import.html`；完整步驟見 [PoC README](../poc/tronclass/README.md)。正式環境需另外測試：
 
 - [ ] 未登入 Deadline Radar 時不得寫入資料庫
 - [ ] 同一批資料匯入兩次不重複新增

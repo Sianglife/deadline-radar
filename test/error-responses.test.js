@@ -115,6 +115,7 @@ function loadErrorHandler(logs) {
         './routes/user': router,
         './routes/preference': router,
         './routes/course': router,
+        './routes/import': router,
         './docs': router,
     }, logs);
     return app._router.stack.at(-1).handle;
