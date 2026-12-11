@@ -16,7 +16,7 @@ Deadline Radar 的後端使用 MongoDB Atlas 作為雲端資料庫，透過 Node
 >
 > 本文的「已實作／已完成」指 backend 參考版本已有對應程式碼；測試結果另行標示，不代表已合入主分支或通過真實資料庫及部署驗收。實作進度與待驗收事項詳見第 8 節。
 
-> Email 提醒以 [issue #10](https://github.com/Sianglife/deadline-radar/issues/10) 的確認規則為基礎，排程依本次更正採臺灣時間 **08:30**。目前 `feat/mail` 以拉入的 backend commit `bbc5d231f8a7fba160ced7322802920f20104b6d` 為基礎，完成第一步的資料庫初始化與提醒索引，以及第二步的日期與任務查詢；寄送資料寫入、任務通知標記、內部 API 與 workflow 尚待後續步驟實作。下文另行標示規劃欄位，避免將規格視為已完成的行為。
+> Email 提醒以 [issue #10](https://github.com/Sianglife/deadline-radar/issues/10) 的確認規則為基礎，排程依本次更正採臺灣時間 **08:30**。目前 `feat/mail` 以拉入的 backend commit `bbc5d231f8a7fba160ced7322802920f20104b6d` 為基礎，完成資料庫初始化、日期與任務查詢，以及批次快照、全域限制、寄送權與結果儲存介面。實際信件產生器、Resend 呼叫、內部 API 與 workflow 尚待後續步驟實作。
 
 ### 1.1 使用技術
 
@@ -91,7 +91,7 @@ backend 目前於以下操作使用 MongoDB Transaction：
 
 環境須為支援 Transaction 的 replica set 或 sharded cluster，standalone MongoDB 不支援上述流程。MongoDB Atlas 可提供相容架構，本機測試環境亦須使用相容配置；實際部署及 Transaction 結果仍待整合測試確認。
 
-提醒流程後續亦會使用 Transaction，同時保存批次快照與全域啟動時間，以及同時更新寄送成功紀錄與任務通知狀態。第一步的連線、ping 與索引初始化本身不使用 Transaction。
+第三步的提醒儲存介面亦使用 Transaction，同時保存批次快照與全域啟動時間，以及同時更新寄送成功紀錄與任務通知狀態；後續寄送服務須串接這些介面。第一步的連線、ping 與索引初始化本身不使用 Transaction。
 
 ### 1.3 環境變數
 
@@ -206,7 +206,7 @@ backend 目前於以下操作使用 MongoDB Transaction：
 | `course_id` | ObjectId | 所屬課程識別碼 | 無 |
 | `description` | String | 任務說明 | `""` |
 | `type` | String | 任務類型 | 無 |
-| `notified` | Boolean | 已由 Resend 接受該任務的提醒通知（規劃欄位） | 新任務預設 `false`；舊資料缺少欄位視為 `false` |
+| `notified` | Boolean | 已由 Resend 接受該任務的提醒通知；成功更新儲存介面已實作 | 新任務預設 `false` 尚待串接；舊資料缺少欄位視為 `false` |
 | `owner` | String | 所屬使用者的 Email | 由 Session 取得 |
 | `createAt` | Date | 任務建立時間 | 建立時的時間 |
 | `updateAt` | Date / Null | 最後更新時間 | `null` |
@@ -235,14 +235,14 @@ backend 目前於以下操作使用 MongoDB Transaction：
 - API 的 `endTime` 須符合第 4.2 節的日期輸入驗證規則，通過後以 BSON Date 型別儲存。
 - 使用者僅能查詢、修改及刪除自己的任務。
 
-#### 通知狀態（待後續步驟實作）
+#### 通知狀態
 
 - 作業與考試均適用提醒，`notified` 表示通知狀態，不代表任務完成狀態。
 - 查詢須相容既有缺少 `notified` 的任務，不以回填舊資料為啟用前提。
 - Resend 接受請求並回傳 email ID 後，只將該封彙整信內的任務標記為 `true`。
 - 寄送失敗或結果不明時不更新此欄位，隔天仍依當日條件正常判斷。
 - `notified` 由後端通知流程維護，不作為一般任務 API 可任意修改的輸入。
-- 新任務預設值及成功標記更新尚未實作；此處定義後續串接規格。
+- 第三步已提供 `recordSuccess`，以 Transaction 同時保存成功紀錄與任務標記；實際 Resend 成功後才可呼叫。新任務預設值及外部寄送串接仍待後續完成。
 
 ### 2.4 sessions
 
@@ -276,12 +276,12 @@ Session 文件結構及生命週期由相關套件與應用程式設定管理，
 
 ### 2.5 notify-history
 
-儲存提醒流程所需的全域控制、每日批次、固定信件及忽略紀錄，全部放在同一 collection，以 `kind` 區分。第一步已建立 collection 的索引；下列文件寫入與狀態轉換於後續批次及寄送步驟實作。
+儲存提醒流程所需的全域控制、每日批次、固定信件及忽略紀錄，全部放在同一 collection，以 `kind` 區分。第一步建立索引；第三步由 `lib/reminder-history.js` 提供下列文件寫入與狀態轉換。這些介面尚待後續寄送服務與 API 呼叫，不會於伺服器啟動時自動建立批次或寄信。
 
 | kind | 用途 | 主要欄位及型別 |
 | --- | --- | --- |
-| `control` | 全域自動新批次啟動限制 | 固定 `_id: String`、`lastBatchStartedAt: Date` |
-| `batch` | 每日批次及快照摘要 | `_id: ObjectId`、`batchDate: String`、`snapshotAt: Date`、`startedAt: Date`、`status: String`、結果數量與錯誤摘要 |
+| `control` | 全域自動新批次啟動限制 | `_id: "deadline-reminder-control"`、`lastBatchStartedAt: Date`、`lastBatchId: ObjectId`；首次建立空控制紀錄時可尚無啟動時間 |
+| `batch` | 每日批次及快照摘要 | `_id: ObjectId`、`batchDate: String`、`snapshotAt: Date`、`startedAt: Date`、`status: String`、`recipientCount: Number`、`taskCount: Number` |
 | `recipient` | 每位使用者的固定信件與寄送結果 | `_id: ObjectId`、`batchId: ObjectId`、`batchDate: String`、`userId: ObjectId`、`taskIds: ObjectId[]`、資料與請求快照、`idempotencyKey: String`、`status: String` |
 | `ignored` | 被忽略的自動呼叫 | `_id: ObjectId`、`attemptId: String`、`attemptedAt: Date`、`batchDate: String`、`reason: String`，以及可取得的相關批次／前次啟動資訊 |
 
@@ -296,6 +296,15 @@ Session 文件結構及生命週期由相關套件與應用程式設定管理，
 - `sentAt: Date` 與 `resendEmailId: String` 僅在確認 Resend 成功後寫入；未成功時可省略。
 - 同一封信的人工重試使用相同 idempotency key 與完整請求內容。
 - 只記錄必要錯誤原因，不保存 API key、`CRON_SECRET` 或 Authorization header。
+
+第三步的具體欄位如下：
+
+- `batch.status` 初始化為 `ready`；沒有符合任務時為 `completed`。`recipientCount`、`taskCount` 為快照總數，實際寄送結果以每筆 recipient 狀態為準，供第五步彙整回應。
+- `recipient.snapshot` 保存 `user`（僅 `_id`、`name`、`email`、`preference`）、`tasks`、`courses`、`snapshotAt`。不複製密碼雜湊。
+- `recipient.payload` 固定保存 `from`、`to`、`subject`、`text`；`idempotencyKey` 為 `deadline/<batchId>/<userId>`，接手或重試不更新這兩個欄位。
+- `claimToken: String` 每次取得寄送權重新產生；`claimedAt: Date`、`leaseExpiresAt: Date` 記錄租約，`attemptCount: Number` 初始為 0，每次取得或接手時加 1。
+- `lastError` 僅保存 `reason` 與 `at`。reason 限定為 `provider_rejected`、`request_timeout`、`connection_error`、`interrupted`、`unknown_error`，不接受原始錯誤物件或任意錯誤訊息。
+- 忽略原因為 `same_day_batch_exists` 或 `within_global_interval`，每次忽略均建立獨立 `ignored` 紀錄，且不變更 control 的啟動時間。
 
 #### 已實作索引
 
@@ -384,7 +393,7 @@ MongoDB 不會自動強制執行關聯式資料庫的外鍵約束，因此資料
 
 圖中的 PK 表示主要識別碼，UK 表示唯一索引欄位，FK 表示邏輯上的參照欄位，而非 MongoDB 原生的外鍵約束。`_taskRevision` 為內部 Transaction 控制欄位，不改變原有資料關聯。
 
-上圖呈現原有業務資料；新增通知紀錄的參照關係見第 3.1 節。`notified` 為規劃欄位，快照屬歷史資料，讀取及重跑時不依即時任務或課程資料重建信件。
+上圖呈現原有業務資料；新增通知紀錄的參照關係見第 3.1 節。`notified` 可於舊資料中省略，由成功儲存介面寫入 `true`。快照屬歷史資料，讀取及重跑時不依即時任務或課程資料重建信件。
 
 ### 3.3 使用者資料歸屬
 
@@ -470,7 +479,7 @@ MongoDB 的 BSON Date 以 UTC 時間為基準儲存，前端顯示時再轉換�
 
 本次以降低漏接為優先，接受外部已寄出但本地未確認成功時，隔日可能再次通知。第一版僅人工重跑，自動重試列為後續待辦；此次不處理修改截止日或倒數設定的特殊情境。
 
-批次快照與全域啟動時間須在同一 Transaction 保存；成功紀錄與任務通知標記也須在同一 Transaction 更新。外部 Resend 呼叫放在 Transaction 外。這些流程、內部 API 與 workflow 尚未實作，目前完成第 2.5 節的初始化基礎及第 4.5 節的日期與任務查詢。
+批次快照與全域啟動時間已透過同一 Transaction 保存；成功紀錄與任務通知標記也已提供同一 Transaction 的儲存介面。外部 Resend 呼叫必須放在 Transaction 外，實際寄送、內部 API 與 workflow 尚待後續實作。
 
 ### 4.5 日期與任務查詢（第二步已實作）
 
@@ -485,6 +494,42 @@ MongoDB 的 BSON Date 以 UTC 時間為基準儲存，前端顯示時再轉換�
 已加入臺灣午夜、跨月／年、閏日、提前零天、主機時區獨立性及真實 MongoDB 篩選的測試，包含截止時間等於 `now`、最後一天最後一毫秒、上界排除、資料歸屬與舊欄位相容性。
 
 第二步驗證：完整 `npm test` 共 **181 項通過、0 項失敗、0 項跳過**，包含上述真實 MongoDB 查詢與 session 相容測試；測試使用隔離資料庫並於結束後清理。
+
+### 4.6 批次快照、寄送權與結果儲存（第三步已實作）
+
+相關程式：`lib/reminder-history.js`，以 `createReminderHistory({ client, databaseName })` 共用既有業務 client，不另開連線。
+
+| 介面 | 行為 |
+| --- | --- |
+| `createScheduledBatch({ now, from, renderEmail })` | 判斷全域間隔及每日唯一性；保存批次、使用者／任務／課程快照及完整信件資料，或寫入忽略紀錄 |
+| `getBatchForRetry(now)` | 僅讀取當日既有批次與固定 recipient；沒有批次回傳 `null`，不建立控制或快照紀錄 |
+| `claimRecipient({ recipientId, now, leaseMs })` | 原子取得當日 pending／failed／unknown，或租約已到期的 sending 紀錄；已成功或仍被有效持有者回傳 `null` |
+| `renewClaim({ recipientId, claimToken, now, leaseMs })` | 僅當日有效持有者可延長租約，不縮短現有租約 |
+| `recordFailure({ recipientId, claimToken, now, status, reason })` | 有效持有者記錄 failed／unknown，清除執行權；任務維持未通知 |
+| `recordSuccess({ recipientId, claimToken, now, resendEmailId })` | 有效持有者以 Transaction 保存成功時間與 email ID，並只標記快照 taskIds 且符合 owner 的任務 |
+
+#### 一致快照與全域限制
+
+- 首次呼叫可建立尚無啟動時間的 control 單例。批次的 `lastBatchStartedAt`、`lastBatchId` 更新與所有快照文件，則在 `readConcern: snapshot`、`writeConcern: majority` 的同一 Transaction 中提交。
+- 每個新批次均寫入同一 control 文件，使並行呼叫產生寫入衝突並重試判斷；搭配日期唯一索引，避免跨午夜呼叫繞過 23 小時限制。
+- 剛好 23 小時仍忽略；同一日期即使已超過 23 小時，也不建立第二批。忽略紀錄不推進計時，也不建立 recipient 快照。
+- 任務查詢與課程查詢使用同一 session，依據同一讀取視圖；快照建立失敗時，部分收件者、批次與全域啟動時間全部 rollback。
+- 若任務缺少有效的同 owner 課程，或產生信件內容失敗，整個快照交易失敗，避免提交不完整的批次；已存在的空 control 不會因此啟動 23 小時計時。
+- 第四步須提供純函式 `renderEmail(snapshot)`，回傳 `subject`、`text`；`from` 與 `to` 由批次服務保存。MongoDB 可能重試交易，因此產生器不得寄信或執行其他外部副作用。
+
+#### 租約與中斷接手
+
+- `leaseMs` 為呼叫端明確傳入的正安全整數，單位為毫秒，本階段不預設固定長度。
+- 快照使用固定批次時間；取得、續租及回報結果的 `now` 則須使用各操作當下的時間，不能沿用數分鐘前的快照時間。
+- 租約最多到該臺灣日期的下一個午夜；到期時間等於 now 即可由其他執行者接手，已到期的持有者不能回報成功。
+- 每次接手更新 claim token。續租、成功、失敗回報均檢查 token、sending 狀態、當日日期及尚未到期的租約，過期或舊持有者回傳 `null`，不能覆寫新持有者結果。
+- 接手沿用完整 payload 與去重 key，透過人工重跑觸發；本階段沒有自動排程接手或寄信。
+- 結果不明時仍可在當日以原 key 重試；隔天新的批次正常判斷尚未通知任務，不受昨日 unknown 紀錄阻擋。
+- 成功儲存交易失敗時，recipient 與任務標記一起 rollback，保留原有執行權狀態供恢復。
+
+這些方法提供後續寄送服務的儲存基礎；Resend 接受成功後才可呼叫 `recordSuccess`。第五步會串接整批處理、結果彙整及 HTTP 回應。
+
+第三步驗證：完整 `npm test` 共 **198 項通過、0 項失敗、0 項跳過**。新增的真實 MongoDB 批次測試涵蓋 15 個情境，包括首批／跨午夜並行、23 小時邊界、固定及一致快照、交易 rollback、租約到期接手、舊 token 防護，以及成功紀錄與任務標記的原子更新。使用隨機隔離資料庫，完成後已清理測試 collection。
 
 ## 5. API 與資料庫欄位對應
 
@@ -506,7 +551,7 @@ MongoDB 的 BSON Date 以 UTC 時間為基準儲存，前端顯示時再轉換�
 | 修改任務 | `description` | `tasks.description` | 省略則保留原值；`null` 或空字串則清空 |
 | 新增／修改任務 | `type` | `tasks.type` | 驗證任務類型 |
 | 新任務通知預設值（待實作） | 後端內部設定 | `tasks.notified` | 預設 `false`，不接受前端任意設定 |
-| 提醒成功（待實作） | Resend 成功回應 | `notify-history`、`tasks.notified` | 保存成功時間與 email ID，只標記信內任務 |
+| 提醒成功（儲存介面已實作，寄送串接待完成） | Resend 成功回應 | `notify-history`、`tasks.notified` | 保存成功時間與 email ID，只標記信內任務 |
 
 `owner` 由後端依登入 Session 取得，不應直接信任前端傳入的使用者識別資訊。`_taskRevision` 由後端內部維護，不作為前端輸入欄位。
 
@@ -718,8 +763,9 @@ Email 提醒項目另依目前 `feat/mail` 在 backend 基礎上的第一步變�
 | API 文件 | 已完成 14 個端點的 Swagger / OpenAPI，文件測試通過 | 已補充登入／登出來源 Header 參數；後續修改須同步契約 |
 | Email 提醒資料庫基礎 | 第一步已實作 | 已整合 ping、Email／提醒索引及既有雙 client 啟停流程，真實資料庫另需驗收 |
 | 日期與提醒任務查詢 | 第二步已實作 | 固定時間、臺灣日曆區間、尚未截止、作業／考試及舊資料 `notified` 相容；可供快照交易使用 |
-| `tasks.notified` | 規則已確認，寫入待實作 | 新任務預設 `false`；舊資料缺少欄位視為未通知，成功後只標記信內任務 |
-| 每日快照與寄送紀錄 | 索引已實作，文件寫入待實作 | 四種 kind 共用 `notify-history`；同日重跑沿用快照與去重 key |
+| `tasks.notified` | 成功更新儲存介面已實作，新任務預設值與寄送串接待完成 | 舊資料缺少欄位視為未通知；成功紀錄與信內任務標記同一交易更新 |
+| 每日快照與寄送紀錄 | 第三步已實作 | 四種 kind 共用 `notify-history`；同日重跑沿用快照與去重 key |
+| 全域限制與寄送權 | 第三步已實作 | 嚴格超過 23 小時、忽略紀錄、日期唯一性、原子 claim、租約與舊 token 防護 |
 | Email 提醒排程 | 規則已確認，API／workflow 待實作 | 臺灣 08:30；自動新批次須嚴格超過全域 23 小時間隔 |
 | 自動重試 | 後續待辦 | 第一版只提供人工重跑，失敗任務隔日正常判斷 |
 | Seed Script | 尚未實作 | 評估新增自動化資料初始化程式 |
@@ -760,7 +806,8 @@ npm run test:integration
 
 - [x] 真實 `notify-history` 部分唯一索引與重複初始化。
 - [ ] 真實提醒索引失敗時的 HTTP 啟動阻擋與雙 client 釋放。
-- [ ] 後續寄送流程的並行執行權、Transaction、快照重跑與 `notified` 更新。
+- [x] 儲存層的並行執行權、Transaction、快照重跑與 `notified` 原子更新。
+- [ ] 後續 Resend 寄送與內部 API 的完整串接。
 
 本次已驗證上述 MongoDB Transaction 與 Session 資料相容性；Render 部署及其餘未勾選項目仍待驗收。
 

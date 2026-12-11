@@ -44,7 +44,9 @@ npm run start
 
 提醒索引由 `lib/initialize-database.js` 初始化：`kind = batch` 的 `batchDate` 唯一、`kind = recipient` 的 `(batchDate, userId)` 唯一，以及同 kind 的 `(batchId, status)` 查詢索引。control 紀錄沿用 MongoDB 的 `_id` 唯一約束；`notify-history` 不設 TTL。第一步只建立索引，不寫入提醒業務紀錄。
 
-提醒規劃採每天臺灣時間 **08:30**（UTC 00:30，cron `30 0 * * *`）；寄送、內部 API 與 workflow 尚待後續實作，完整規則見 [data-schema.md](docs/data-schema.md)。
+提醒規劃採每天臺灣時間 **08:30**（UTC 00:30，cron `30 0 * * *`）；目前已實作日期查詢與批次／寄送權儲存，實際寄送、內部 API 與 workflow 尚待後續實作，完整規則見 [data-schema.md](docs/data-schema.md)。
+
+`lib/reminder-history.js` 使用既有 client 提供每日固定快照、全域 23 小時限制、忽略紀錄，以及原子寄送權、續租與中斷接手。建立快照時須提供第四步的純信件產生器，租約長度由呼叫端傳入；資料庫交易內不呼叫 Resend。成功儲存介面會在同一交易標記信內任務，API 串接時須於 Resend 接受請求後呼叫。
 
 ## API 文件
 
@@ -87,6 +89,8 @@ Render 在代理端終止 HTTPS，再透過 HTTP 轉送給 Express。在`product
 啟停、路由等替身測試使用隔離的記憶體資料庫與 Session MemoryStore，不讀取 `.env`。MongoDB 整合測試會從 `.env` 或執行環境讀取 `TEST_MONGO_URI`，執行環境的值優先；未設定時跳過，不回退使用應用程式的 `MONGO_URI`。
 
 執行 MongoDB 整合測試時，可在 `.env` 將 `TEST_MONGO_URI` 設為專用測試 replica set 或 sharded cluster 的連線字串，再執行 `npm run test:integration`。測試會建立 36 bytes 的隨機 `deadline_radar_test_*` 資料庫名稱，結束後逐一刪除測試 collection 與資料，不要求 `dropDatabase` 權限。測試包含提醒索引的唯一約束及重複初始化，不寄送真實 Email。
+
+`npm run test:integration` 同時執行既有 backend 與提醒批次整合測試。批次測試涵蓋同時觸發、23 小時邊界、跨午夜、快照一致性／rollback、固定內容重跑、租約到期接手、舊持有者防護，以及成功紀錄與任務標記的原子性。
 
 ## LLM Usage
 ### Backend

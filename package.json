@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "test": "node --test",
-    "test:integration": "node --test test/mongodb.integration.test.js",
+    "test:integration": "node --test test/mongodb.integration.test.js test/reminder-history.integration.test.js",
     "start": "node ./bin/www",
     "dev": "node --watch ./bin/www",
     "docs:check": "node --test test/docs.test.js"
