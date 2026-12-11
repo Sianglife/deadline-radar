@@ -18,7 +18,8 @@
             </div>
             <div class="form-group">
                 <label for="password">密碼</label>
-                <input type="password" id="password" name="password" placeholder="請輸入密碼" required>
+                <input type="password" id="password" name="password" placeholder="請輸入密碼" aria-describedby="passwordError" required>
+                <p id="passwordError" class="field-error" aria-live="polite" hidden></p>
             </div>
             <button type="submit">登入</button>
         </form>
@@ -26,6 +27,7 @@
         <p>還沒有帳號?<a href="signup.html">立即註冊</a></p>
     </main>
     <script src="javascripts/account-validation.js"></script>
+    <script src="javascripts/password-field.js"></script>
     <script src="javascripts/login.js"></script>
 </body>
 </html>

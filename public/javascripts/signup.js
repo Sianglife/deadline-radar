@@ -17,11 +17,7 @@ signupForm.addEventListener('submit', function(event) {
         return;
     }
 
-    const passwordError = accountValidation.passwordError(password);
-    if (passwordError) {
-        alert(passwordError);
-        return;
-    }
+    if (!validatePasswordField()) return;
 
     const reminderDaysInput = document.getElementById('reminderDays').value;
     const reminderDays = Number(reminderDaysInput);

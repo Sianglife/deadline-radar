@@ -18,8 +18,11 @@ function frontend(page) {
     const elements = new Map();
     const alerts = [];
     const document = { getElementById(id) {
-        if (!elements.has(id)) elements.set(id, { value: '', listeners: {},
+        if (!elements.has(id)) elements.set(id, { value: '', textContent: '', hidden: true, listeners: {}, attributes: {},
             addEventListener(event, callback) { this.listeners[event] = callback; },
+            setAttribute(name, value) { this.attributes[name] = value; },
+            removeAttribute(name) { delete this.attributes[name]; },
+            focus() {},
         });
         return elements.get(id);
     } };
@@ -29,6 +32,12 @@ function frontend(page) {
     }
     return {
         html,
+        element: id => document.getElementById(id),
+        inputPassword(value) {
+            const input = document.getElementById('password');
+            input.value = value;
+            input.listeners.input();
+        },
         submit(values) {
             alerts.length = 0;
             for (const [id, value] of Object.entries(values)) document.getElementById(id).value = value;
@@ -79,14 +88,31 @@ for (const page of ['signup', 'login']) {
     test(page + ' checks UTF-8 bytes and rejects whitespace-only passwords without stripping password spaces', () => {
         const form = frontend(page);
         for (const password of ['   ', '\t\n', '\u3000']) {
-            assert.match(form.submit({ ...values, password })[0], /空白/);
+            assert.deepEqual(form.submit({ ...values, password }), []);
+            assert.match(form.element('passwordError').textContent, /空白/);
         }
         for (const password of ['a'.repeat(72), '中'.repeat(24), '😀'.repeat(18), ' padded password ']) {
             assert.deepEqual(form.submit({ ...values, password }), ['待完成']);
         }
         for (const password of ['a'.repeat(73), '中'.repeat(25), '😀'.repeat(19), ' ' + 'a'.repeat(72)]) {
-            assert.match(form.submit({ ...values, password })[0], /72 bytes/);
+            assert.deepEqual(form.submit({ ...values, password }), []);
+            assert.match(form.element('passwordError').textContent, /72 bytes/);
+            assert.equal(form.element('passwordError').hidden, false);
+            assert.equal(form.element('password').attributes['aria-invalid'], 'true');
         }
+    });
+    test(page + ' shows password feedback only after a failed submit and clears it when corrected', () => {
+        const form = frontend(page);
+        form.inputPassword('😀'.repeat(19));
+        assert.equal(form.element('passwordError').hidden, true);
+        assert.equal(form.element('passwordError').textContent, '');
+        assert.deepEqual(form.submit({ ...values, password: '😀'.repeat(19) }), []);
+        assert.equal(form.element('passwordError').hidden, false);
+        form.inputPassword('😀'.repeat(18));
+        assert.equal(form.element('passwordError').hidden, true);
+        assert.equal(form.element('passwordError').textContent, '');
+        assert.equal(form.element('password').attributes['aria-invalid'], undefined);
+        assert.deepEqual(form.submit({ ...values, password: '😀'.repeat(18) }), ['待完成']);
     });
 }
 
