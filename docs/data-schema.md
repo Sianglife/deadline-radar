@@ -130,8 +130,8 @@ backend 目前於以下操作使用 MongoDB Transaction：
 - 密碼經 bcrypt 雜湊後儲存於 `passwdHash`，不得儲存明文密碼。
 - 註冊及登入時，密碼的 UTF-8 編碼長度不得超過 72 bytes。
 - 註冊時檢查 Email 是否已存在，並透過唯一索引防止相同 Email 字串重複建立。
-- 目前 Email 會移除前後空白，但尚未統一大小寫或完整驗證 Email 格式。
-- `preference` 須為非負安全整數。
+- Email 會移除前後空白、不轉換大小寫，並於註冊及登入檢查基本格式（帳號、@ 與含點號的合法網域標籤）。僅做格式驗證，不檢查信箱是否存在，不寄送帳號驗證信；帳號驗證信不列入後續計畫。
+- `preference` 須為 0 到 7 之間的整數。
 - 依團隊功能規劃，`preference` 的單位為天。
 - 使用者可修改名稱及提醒設定。
 - 使用者註冊後不提供 Email 修改功能，以維持資料歸屬的一致性。
@@ -393,9 +393,9 @@ MongoDB 的 BSON Date 以 UTC 時間為基準儲存，前端顯示時再轉換�
 | 使用者註冊 | `name` | `users.name` | 儲存使用者名稱 |
 | 使用者註冊 | `email` | `users.email` | 儲存登入帳號 |
 | 使用者註冊 | `password` | `users.passwdHash` | bcrypt 雜湊 |
-| 使用者註冊 | `preference` | `users.preference` | 轉換並驗證非負安全整數 |
+| 使用者註冊 | `preference` | `users.preference` | 轉換並驗證 0 到 7 之間的整數 |
 | 修改名稱 | `new_name` | `users.name` | 更新使用者名稱 |
-| 修改提醒設定 | `new_countdown` | `users.preference` | 驗證非負安全整數 |
+| 修改提醒設定 | `new_countdown` | `users.preference` | 驗證 0 到 7 之間的整數 |
 | 新增／修改課程 | `course_name` | `courses.name` | 儲存課程名稱 |
 | 新增／修改任務 | `title` | `tasks.title` | 儲存任務名稱 |
 | 新增／修改任務 | `course_id` | `tasks.course_id` | String 轉換為 ObjectId，驗證課程歸屬 |
@@ -588,7 +588,7 @@ MONGO_DB_NAME=deadline_radar_test
 | 項目 | 目前狀態 | 待確認／後續建議 |
 | --- | --- | --- |
 | Email 唯一性 | 已實作唯一索引及重複鍵處理，隔離測試通過 | 真實唯一索引與併發註冊仍待整合測試驗收 |
-| Email 格式與大小寫 | 待改善 | 確認格式驗證及正規化政策 |
+| Email 格式與大小寫 | 已實作基本格式驗證，保留原大小寫 | 僅做格式驗證，不寄送帳號驗證信 |
 | 課程級聯刪除 | 已實作 Transaction，隔離測試通過 | 真實 Transaction、關聯任務刪除及 rollback 仍待整合測試驗收 |
 | 任務寫入 Transaction | 已實作，隔離測試通過 | 真實新增任務、變更課程與刪課的併發操作仍待整合測試驗收 |
 | `_taskRevision` | 已實作 | 維持內部欄位用途，既有資料無須遷移 |

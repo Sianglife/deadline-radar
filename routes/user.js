@@ -6,6 +6,7 @@ const bcrypt = require('bcrypt');
 
 const { mongo_db_name, client } = require('../lib/db');
 const auth = require('../lib/auth');
+const { isValidEmail } = require('../public/javascripts/account-validation');
 const requireOrigin = require('../lib/request-origin');
 
 // Compare against configuration, not untrusted Host/forwarded headers.
@@ -41,6 +42,10 @@ router.post('/signup/', async (req, res) => {
     }
     
     const { email, password, name, preference } = data;
+
+    if (!isValidEmail(email)) {
+        return res.status(400).json({ message: 'invalid email' });
+    }
     
     // check if password over size
     if (Buffer.byteLength(password, 'utf8') > 72) {
@@ -49,9 +54,9 @@ router.post('/signup/', async (req, res) => {
         });
     }
 
-    // validate countdown prefer is a non-negative integeer
+    // validate reminder days are an integer from 0 to 7
     const countdown = Number(preference);
-    if (!Number.isSafeInteger(countdown) || countdown < 0) {
+    if (!Number.isSafeInteger(countdown) || countdown < 0 || countdown > 7) {
         return res.status(400).json({
             message: 'invalid preference'
         });
@@ -70,8 +75,6 @@ router.post('/signup/', async (req, res) => {
                 message: "email already exists"
             });
         }
-
-        // TODO: email check
 
         // Hash Password
         const passwdHash = await bcrypt.hash(password, 12);
@@ -127,6 +130,10 @@ router.post('/login/', accountOrigin, async (req, res) => {
 
     
     const { email, password } = data;
+
+    if (!isValidEmail(email)) {
+        return res.status(400).json({ message: 'invalid email' });
+    }
 
     // check if password over size
     if (Buffer.byteLength(password, 'utf8') > 72) {
