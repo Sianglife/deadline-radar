@@ -46,7 +46,7 @@ nav button {
 }
 
 .calendar-container {
-    width: 90%;
+    width: 100%;
     max-width: 1000px;
     margin: 40px auto;
     padding: 25px;
@@ -143,4 +143,45 @@ nav button {
     color: #263958;
     border: 2px solid #354B75;
     font-weight: bold;
+}
+
+@media (max-width: 480px) {
+    .calendar-header {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        align-items: center;
+        gap: 4px;
+        margin-bottom: 15px;
+    }
+
+    .calendar-header h3 {
+        font-size: 15px;
+        margin: 0;
+        white-space: nowrap;
+        text-align: center;
+    }
+
+    .calendar-header button {
+        padding: 5px 6px;
+        font-size: 11px;
+        white-space: nowrap;
+    }
+}
+
+@media (max-width: 480px) {
+    .calendar-weekdays,
+    .calendar-days {
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+
+    .calendar-days {
+        gap: 4px;
+    }
+
+    .calendar-days div {
+        min-width: 0;
+        padding: 5px 2px;
+        min-height: 55px;
+        overflow-wrap: break-word;
+    }
 }

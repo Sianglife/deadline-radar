@@ -178,14 +178,35 @@ nav button {
     margin: 8px 0;
 }
 
+
+.editTaskButton,
 .deleteTaskButton {
     margin-top: 10px;
     padding: 8px 15px;
     border: none;
     border-radius: 6px;
-    background-color: #D96C6C;
     color: white;
     cursor: pointer;
+    font-size: 14px;
+    transition: 0.2s;
+}
+
+
+.editTaskButton {
+    background-color: #354B75;
+}
+
+.editTaskButton:hover {
+    background-color: #263958;
+}
+
+
+.deleteTaskButton {
+    background-color: #D96C6C;
+}
+
+.deleteTaskButton:hover {
+    background-color: #BE5050;
 }
 
 .deleteTaskButton:hover {
@@ -238,6 +259,7 @@ nav button {
     }
 
     .task-form {
+        width: 100%;
         padding: 18px;
     }
 
