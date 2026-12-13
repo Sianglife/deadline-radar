@@ -146,7 +146,7 @@ function fixture(seed, env = {}, database) {
             module: { exports: {} },
             require: name => Object.hasOwn(mocks, name) ? mocks[name] : localRequire(name),
             console: { error: (...args) => logs.push(args) },
-            process: { env: { SESSION_SECRET: 'isolated-test-secret', APP_ORIGIN: 'http://localhost:3000', ...env } },
+            process: { env: { MONGO_URI: 'mongodb://isolated-test', SESSION_SECRET: 'isolated-test-secret', APP_ORIGIN: 'http://localhost:3000', ...env } },
             Buffer,
             __dirname: path.dirname(filename),
         };
