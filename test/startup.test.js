@@ -63,7 +63,7 @@ function startServer({ env = {}, httpCloseError, databaseCloseError, sessionClos
         },
     };
     const modules = {
-        '../app': { set() {} },
+        '../app': { set() {}, get() { return false; } },
         debug: () => () => {},
         http: { createServer: () => server },
         '../lib/db': { client, mongo_db_name: 'test-database' },
@@ -84,7 +84,7 @@ function startServer({ env = {}, httpCloseError, databaseCloseError, sessionClos
             return modules[name];
         },
         process: processStub,
-        console: { error: (...args) => state.errors.push(args) },
+        console: { log() {}, error: (...args) => state.errors.push(args) },
         setTimeout: callback => { state.timeout = callback; return { unref() {} }; },
         clearTimeout() { state.timeout = null; },
     }, { filename });
