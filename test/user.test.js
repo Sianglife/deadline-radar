@@ -39,9 +39,9 @@ test('signup rejects missing, blank and non-scalar fields before accessing the d
     assert.equal(h.db.stats.calls, 0);
 });
 
-test('signup rejects negative, fractional, non-finite and unsafe countdowns', async () => {
+test('signup rejects negative, fractional, over-seven, non-finite and unsafe countdowns', async () => {
     const h = fixture();
-    for (const preference of [-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, '-1', '1.5', 'Infinity', 'abc']) {
+    for (const preference of [-1, 0.5, 8, '8', Number.MAX_SAFE_INTEGER, String(Number.MAX_SAFE_INTEGER), NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, '-1', '1.5', 'Infinity', 'abc']) {
         const res = await h.request('user', 'post', '/signup/', { ...signup, preference }, {});
         assert.equal(res.statusCode, 400, String(preference));
         assert.deepEqual(res.body, { message: 'invalid preference' });

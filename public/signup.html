@@ -18,20 +18,23 @@
             </div>
             <div class="form-group">
                 <label for="email">Email</label>
-                <input type="email" id="email" name="email" placeholder="請輸入有效電子郵件信箱" required>
+                <input type="email" id="email" name="email" pattern=".+@.+\..+" title="請輸入完整的電子郵件地址，例如 name@example.com" placeholder="請輸入有效電子郵件信箱" required>
             </div>
             <div class="form-group">
                 <label for="password">密碼</label>
-                <input type="password" id="password" name="password" placeholder="請輸入密碼" required>
+                <input type="password" id="password" name="password" placeholder="請輸入密碼" aria-describedby="passwordError" required>
+                <p id="passwordError" class="field-error" aria-live="polite" hidden></p>
             </div>
             <div class="form-group">
                 <label for="reminderDays">設定提醒天數</label>
-                <input type="number" id="reminderDays" name="reminderDays" min="0" placeholder="請輸入提醒天數(數字)" required>
+                <input type="number" id="reminderDays" name="reminderDays" min="0" max="7" step="1" placeholder="請輸入提醒天數(數字)" required>
             </div>
             <button type="submit">註冊</button>
         </form>
         <p>已經有帳號了嗎?<a href="login.html">登入</a></p>
     </main>
+    <script src="javascripts/account-validation.js"></script>
+    <script src="javascripts/password-field.js"></script>
     <script src="javascripts/signup.js"></script>
 </body>
 </html>

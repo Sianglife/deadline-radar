@@ -32,6 +32,7 @@
             </div>
             <div class="form-group">
                 <label for="taskCourse">課程名稱</label>
+                <!-- TODO(API 串接)：目前保留課名 value；取得後端課程資料後，改為課名顯示、course_id 作為值。 -->
                 <select id="taskCourse" required>
                     <option value="">請選擇課程</option>
                     <option value="__add_course__">＋新增課程</option>
@@ -44,17 +45,17 @@
             <div class="form-group">
                 <label for="taskType">任務類型</label>
                 <select id="taskType">
-                    <option value="作業">作業</option>
-                    <option value="考試">考試</option>
+                    <option value="homework">作業</option>
+                    <option value="test">考試</option>
                 </select>
             </div>
             <div class="form-group">
-                <label for="taskDeadline">截止時間</label>
-                <input type="datetime-local" id="taskDeadline" name="taskDeadline" required>
+                <label for="taskDeadline">截止時間（台灣時間）</label>
+                <input type="datetime-local" id="taskDeadline" name="taskDeadline" step="0.001" required>
             </div>
             <div class="form-group">
                 <label for="taskDescription">任務描述</label>
-                <textarea id="taskDescription" name="taskDescription" placeholder="輸入備註" required></textarea>
+                <textarea id="taskDescription" name="taskDescription" placeholder="輸入備註（選填）"></textarea>
             </div>
             <div class="form-buttons">
                 <button type="button" id="cancelTaskButton">取消</button>
@@ -72,6 +73,7 @@
         <div id="testList"></div>
     </div>
     </main>
+    <script src="javascripts/task-time.js"></script>
     <script src="javascripts/tasks.js"></script>
     <script src="javascripts/common.js"></script>
 </body>

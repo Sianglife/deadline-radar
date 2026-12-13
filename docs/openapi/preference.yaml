@@ -25,7 +25,7 @@ paths:
               example:
                 message: update countdown success
         "400":
-          description: new_countdown 缺漏、型別不合法，或轉換後不是非負安全整數。欄位驗證失敗回傳 JSON，請求解析失敗回傳 HTML。
+          description: new_countdown 缺漏、型別不合法，或轉換後不是 0 到 7 之間的整數。欄位驗證失敗回傳 JSON，請求解析失敗回傳 HTML。
           content:
             application/json:
               schema:

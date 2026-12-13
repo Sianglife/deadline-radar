@@ -178,7 +178,13 @@ nav button {
     margin: 8px 0;
 }
 
+/* 任務描述保留換行，並避免過長文字超出卡片 */
+.task-description {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
 
+/* 修改、刪除按鈕共用樣式 */
 .editTaskButton,
 .deleteTaskButton {
     margin-top: 10px;

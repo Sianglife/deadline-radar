@@ -160,6 +160,18 @@ test('task input schemas describe trimmed IDs/types and strict timestamps accept
     }
 });
 
+test('account schemas match the email rule and the seven-day reminder limit', async () => {
+    const api = await definition();
+    const { isValidEmail } = require('../public/javascripts/account-validation');
+    const { schemas } = api.components;
+    assert.equal(schemas.CountdownInput.oneOf[0].maximum, 7);
+    assert.equal(schemas.User.properties.preference.maximum, 7);
+    const pattern = new RegExp(schemas.EmailInput.pattern);
+    for (const email of ['student@example.com', 'First.Last+tag@sub.example.edu.tw', 'bad', 'a@b', 'a@b..com', 'a@-b.com']) {
+        assert.equal(pattern.test(' ' + email + ' '), isValidEmail(email), email);
+    }
+});
+
 test('the documented user response permits null when a session refers to a missing user', async () => {
     const api = await definition();
     const response = api.paths['/user'].get.responses['200'].content['application/json'];

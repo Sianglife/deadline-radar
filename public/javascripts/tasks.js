@@ -1,5 +1,6 @@
 let editingTask = null;
 let reminderDays = 3;
+const taskTypeLabels = { homework: '作業', test: '考試' };
 const addTaskButton = document.getElementById('addTaskButton');
 const taskForm = document.getElementById('taskForm');
 const cancelTaskButton = document.getElementById('cancelTaskButton');
@@ -50,6 +51,8 @@ function addCourse(courseName){
     }
 
     const option = document.createElement('option');
+    // TODO(API 串接)：改用後端的課程 ID；新增課程須先呼叫 API 取得 course_id，再建立選項。
+    // 本次僅調整現有表單，保留課名作為 value，不產生假 ID，也不新增 API 呼叫。
     option.value = courseName;
     option.textContent = courseName;
 
@@ -70,17 +73,7 @@ newCourseName.addEventListener('change', function(){
 });
 
 function calculateRemainingDays(deadline) {
-    const now = new Date();
-    const deadlineDate = new Date(deadline);
-
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const deadlineDay = new Date(deadlineDate.getFullYear(), deadlineDate.getMonth(), deadlineDate.getDate());
-
-    if (deadlineDay.getTime() === today.getTime()){
-        return 0;
-    }
-
-    return Math.ceil((deadlineDay - today) / (1000 * 60 * 60 * 24));
+    return taskTime.remainingDays(deadline);
 }
 
 function displayTask(task){
@@ -96,7 +89,7 @@ function displayTask(task){
 
     const taskTypeText = document.createElement('span');
     taskTypeText.classList.add('task-type');
-    taskTypeText.textContent = task.type;
+    taskTypeText.textContent = taskTypeLabels[task.type];
 
     taskHeader.appendChild(taskTitleText);
     taskHeader.appendChild(taskTypeText);
@@ -105,7 +98,7 @@ function displayTask(task){
     courseText.textContent = `課程: ${task.course}`;
 
     const deadlineText = document.createElement('p');
-    deadlineText.textContent = `截止日期: ${task.deadline}`;
+    deadlineText.textContent = `截止日期: ${taskTime.format(task.deadline)}（台灣時間）`;
 
     const remainingDaysText = document.createElement('p');
     remainingDaysText.classList.add('remainingDays');
@@ -156,7 +149,7 @@ function displayTask(task){
         remainingDaysElement.style.color = "red";
     }
 
-    if (task.type === "作業"){
+    if (task.type === 'homework'){
         homeworkList.appendChild(taskItem);
         sortTasks(homeworkList);
     }
@@ -171,7 +164,7 @@ function displayTask(task){
         taskTitle.value = taskItem.taskData.title;
         taskCourse.value = taskItem.taskData.course;
         taskType.value = taskItem.taskData.type;
-        taskDeadline.value = taskItem.taskData.deadline;
+        taskDeadline.value = taskTime.toInput(taskItem.taskData.deadline);
         taskDescription.value = taskItem.taskData.description;
 
         taskForm.style.display = "block";
@@ -202,8 +195,7 @@ taskForm.addEventListener('submit', function(event){
     const title = taskTitle.value.trim();
     const course = taskCourse.value;
     const type = taskType.value;
-    const deadline = taskDeadline.value;
-    const description = taskDescription.value.trim();
+    const description = taskDescription.value;
 
     if(title === ""){
         alert("請輸入任務名稱");
@@ -212,6 +204,19 @@ taskForm.addEventListener('submit', function(event){
 
     if(course === "" || course === "__add_course__"){
         alert("請選擇有效的課程");
+        return;
+    }
+
+    let deadline;
+    try {
+        deadline = taskTime.toEndTime(taskDeadline.value);
+    } catch (error) {
+        alert(error.message);
+        return;
+    }
+
+    if (!Object.hasOwn(taskTypeLabels, type)) {
+        alert('請選擇有效的任務類型');
         return;
     }
 
@@ -227,8 +232,8 @@ taskForm.addEventListener('submit', function(event){
         editingTask.taskData = task;
         editingTask.querySelector("h3").textContent = task.title;
         editingTask.querySelectorAll("p")[0].textContent = `課程: ${task.course}`;
-        editingTask.querySelector(".task-type").textContent = task.type;
-        editingTask.querySelectorAll("p")[1].textContent = `截止日期: ${task.deadline}`;
+        editingTask.querySelector(".task-type").textContent = taskTypeLabels[task.type];
+        editingTask.querySelectorAll("p")[1].textContent = `截止日期: ${taskTime.format(task.deadline)}（台灣時間）`;
         const remainingDays = calculateRemainingDays(task.deadline);
         const remainingDaysElement = editingTask.querySelector(".remainingDays");
 
@@ -256,7 +261,7 @@ taskForm.addEventListener('submit', function(event){
 
         editingTask.remove();
 
-        if (task.type === "作業"){
+        if (task.type === 'homework'){
             homeworkList.appendChild(editingTask);
             sortTasks(homeworkList);
         }

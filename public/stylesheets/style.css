@@ -50,6 +50,13 @@ body{
     font-size: 15px;
 }
 
+.field-error {
+    margin: 8px 0 0;
+    color: #b42318;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
 .login-container button {
     width: 100%;
     padding: 12px;

@@ -1,0 +1,138 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+const { fixture, alice } = require('../test-support/fixture');
+const accountValidation = require('../public/javascripts/account-validation');
+
+const validEmails = ['student@example.com', 'First.Last+tag@sub.example.edu.tw', 'student-name@EXAMPLE.COM'];
+const invalidEmails = ['not-an-email', '@example.com', 'student@', 'student@@example.com', 'student@localhost',
+    'stu dent@example.com', 'student@exam ple.com', 'student@example..com', 'student@-example.com',
+    'student@example-.com', 'student@my_domain.com', 'student@' + 'a'.repeat(64) + '.com'];
+const signup = { email: alice, name: 'Alice', password: 'example-password', preference: 3 };
+
+// Load the actual scripts in their HTML order; only the DOM and alert are substituted.
+function frontend(page) {
+    const html = fs.readFileSync(path.join(__dirname, '../public', page + '.html'), 'utf8');
+    const elements = new Map();
+    const alerts = [];
+    const document = { getElementById(id) {
+        if (!elements.has(id)) elements.set(id, { value: '', textContent: '', hidden: true, listeners: {}, attributes: {},
+            addEventListener(event, callback) { this.listeners[event] = callback; },
+            setAttribute(name, value) { this.attributes[name] = value; },
+            removeAttribute(name) { delete this.attributes[name]; },
+            focus() {},
+        });
+        return elements.get(id);
+    } };
+    const context = vm.createContext({ document, TextEncoder, alert: message => alerts.push(message) });
+    for (const match of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
+        vm.runInContext(fs.readFileSync(path.join(__dirname, '../public', match[1]), 'utf8'), context);
+    }
+    return {
+        html,
+        element: id => document.getElementById(id),
+        inputPassword(value) {
+            const input = document.getElementById('password');
+            input.value = value;
+            input.listeners.input();
+        },
+        submit(values) {
+            alerts.length = 0;
+            for (const [id, value] of Object.entries(values)) document.getElementById(id).value = value;
+            const target = page === 'settings' ? 'saveProfileButton' : page + 'Form';
+            const event = page === 'settings' ? 'click' : 'submit';
+            document.getElementById(target).listeners[event]({ preventDefault() {} });
+            return [...alerts];
+        },
+    };
+}
+
+for (const route of ['/signup/', '/login/']) {
+    test(route + ' rejects malformed email before accessing the database', async () => {
+        const h = fixture();
+        for (const email of invalidEmails) {
+            const response = await h.request('user', 'post', route, { ...signup, email }, {}, { Origin: 'http://localhost:3000' });
+            assert.equal(response.statusCode, 400, email);
+            assert.equal(response.body.message, 'invalid email');
+        }
+        assert.equal(h.db.stats.calls, 0);
+    });
+}
+
+test('signup accepts basic email syntax and reminder boundary 7 without verifying mailbox ownership', async () => {
+    const h = fixture();
+    for (const [index, email] of validEmails.entries()) {
+        const response = await h.request('user', 'post', '/signup/', { ...signup, email: ' ' + email + ' ', preference: index === 0 ? 7 : ' 7 ' }, {});
+        assert.equal(response.statusCode, 200, email);
+        const user = h.db.rows('users').at(-1);
+        assert.equal(user.email, email);
+        assert.equal(user.preference, 7);
+    }
+});
+
+for (const page of ['signup', 'login']) {
+    const values = { name: 'Alice', email: alice, password: 'example-password', reminderDays: '3' };
+    test(page + ' rejects malformed emails using the shared server rule', () => {
+        const form = frontend(page);
+        for (const email of invalidEmails) {
+            assert.equal(accountValidation.isValidEmail(email), false);
+            assert.match(form.submit({ ...values, email })[0], /電子郵件/, email);
+        }
+        for (const email of validEmails) {
+            assert.equal(accountValidation.isValidEmail(email), true);
+            assert.deepEqual(form.submit({ ...values, email: ' ' + email + ' ' }), ['待完成']);
+        }
+    });
+    test(page + ' checks UTF-8 bytes and rejects whitespace-only passwords without stripping password spaces', () => {
+        const form = frontend(page);
+        for (const password of ['   ', '\t\n', '\u3000']) {
+            assert.deepEqual(form.submit({ ...values, password }), []);
+            assert.match(form.element('passwordError').textContent, /空白/);
+        }
+        for (const password of ['a'.repeat(72), '中'.repeat(24), '😀'.repeat(18), ' padded password ']) {
+            assert.deepEqual(form.submit({ ...values, password }), ['待完成']);
+        }
+        for (const password of ['a'.repeat(73), '中'.repeat(25), '😀'.repeat(19), ' ' + 'a'.repeat(72)]) {
+            assert.deepEqual(form.submit({ ...values, password }), []);
+            assert.match(form.element('passwordError').textContent, /72 bytes/);
+            assert.equal(form.element('passwordError').hidden, false);
+            assert.equal(form.element('password').attributes['aria-invalid'], 'true');
+        }
+    });
+    test(page + ' shows password feedback only after a failed submit and clears it when corrected', () => {
+        const form = frontend(page);
+        form.inputPassword('😀'.repeat(19));
+        assert.equal(form.element('passwordError').hidden, true);
+        assert.equal(form.element('passwordError').textContent, '');
+        assert.deepEqual(form.submit({ ...values, password: '😀'.repeat(19) }), []);
+        assert.equal(form.element('passwordError').hidden, false);
+        form.inputPassword('😀'.repeat(18));
+        assert.equal(form.element('passwordError').hidden, true);
+        assert.equal(form.element('passwordError').textContent, '');
+        assert.equal(form.element('password').attributes['aria-invalid'], undefined);
+        assert.deepEqual(form.submit({ ...values, password: '😀'.repeat(18) }), ['待完成']);
+    });
+}
+
+test('signup rejects names that become empty after trimming, including full-width spaces', () => {
+    const form = frontend('signup');
+    for (const name of ['   ', '\t\n', '\u3000']) {
+        assert.match(form.submit({ name, email: alice, password: 'password', reminderDays: '3' })[0], /暱稱/);
+    }
+    assert.deepEqual(form.submit({ name: ' 同學 ', email: alice, password: 'password', reminderDays: '3' }), ['待完成']);
+});
+
+test('signup and settings both accept 0 and 7 and reject 8 and fractional reminders', () => {
+    for (const page of ['signup', 'settings']) {
+        const form = frontend(page);
+        const values = { name: 'Alice', userName: 'Alice', email: alice, password: 'password' };
+        for (const reminderDays of ['0', '7']) {
+            assert.match(form.submit({ ...values, reminderDays })[0], /待完成|尚未儲存/);
+        }
+        for (const reminderDays of ['', '-1', '0.5', '8']) {
+            assert.match(form.submit({ ...values, reminderDays })[0], /0 到 7/);
+        }
+    }
+});
