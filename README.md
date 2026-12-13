@@ -17,8 +17,8 @@ npm ci
 
 | 變數 | 設定方式 |
 | --- | --- |
-| `MONGO_URI` | 必填，指向上述支援 Transaction 的 MongoDB 連線字串。 |
-| `SESSION_SECRET` | 必填，固定保存的隨機密鑰；可用下方指令產生。 |
+| `MONGO_URI` | 完整後端模式必填，指向上述支援 Transaction 的 MongoDB 連線字串。 |
+| `SESSION_SECRET` | 完整後端模式必填，固定保存的隨機密鑰；可用下方指令產生。 |
 | `MONGO_DB_NAME` | 主要資料庫名稱，未設定時預設為 `deadline_radar`；Session 固定存於 `session.sessions`。 |
 | `APP_ORIGIN` | 允許登入、登出與 TronClass 匯入的來源，格式為 scheme + host + port，不含路徑；開發環境未設定時預設為 `http://localhost:3000`，正式環境必填。 |
 
@@ -37,6 +37,29 @@ npm run start
 預設執行於 [http://localhost:3000](http://localhost:3000)。
 
 啟動時會等待主要資料庫連線、email 唯一索引、TronClass 課程／任務的 partial unique indexes 及 Session Store 的連線與 TTL 索引完成，任一初始化失敗就停止啟動。若已有重複的 TronClass 識別鍵，索引建立失敗會阻止啟動，需先檢查並處理既有資料；程式不會自動刪除或合併資料。關閉時會先停止 HTTP 請求，再釋放主要資料庫與 Session Store 的兩個 client。
+
+## 純前端模式（不啟動本機 API 或 MongoDB）
+
+未設定 `MONGO_URI`、值為空字串或只有空白時，執行 `npm start` 會自動強制進入純前端模式，適用於所有 `NODE_ENV`。即使設定 `FRONTEND_ONLY=false` 也不會覆蓋此規則。啟動時會印出 `Mode: frontend-only`；有 URI 且未強制純前端時則印出 `Mode: full-stack`。
+
+若已設定 `MONGO_URI`，仍可在 `.env` 設定 `FRONTEND_ONLY=true`，或使用以下指令只啟動前端：
+
+```sh
+# macOS / Linux
+FRONTEND_ONLY=true npm start
+```
+
+```powershell
+# Windows PowerShell
+$env:FRONTEND_ONLY="true"
+npm start
+```
+
+純前端模式沿用 Express 提供 `public/` 的 HTML、CSS 與 JavaScript，預設連接埠仍為 3000，可透過 `PORT` 調整。不需要 `SESSION_SECRET`，也不會載入本機 API routes、Session Store、MongoDB client 或初始化索引；本機 API 與 `/docs/` 請求回傳 404。這個模式不會自動轉送 API 請求。
+
+若其他前端功能已串接 Render API，仍可沿用該串接，但須由該功能設定遠端 API 網址，並確認後端的 CORS、來源驗證及登入 Cookie 設定相容；相對路徑 API 不會自動改連 Render。
+
+要恢復完整後端，請提供有效的 `MONGO_URI`、`SESSION_SECRET` 等設定，移除 `FRONTEND_ONLY=true` 並重新啟動。已提供但無效或無法連線的 URI 仍會讓完整模式啟動失敗，不會靜默降級。
 
 ## API 文件
 
