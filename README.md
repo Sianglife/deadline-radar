@@ -118,7 +118,9 @@ Render 在代理端終止 HTTPS，再透過 HTTP 轉送給 Express。在`product
 
 預設測試使用隔離的記憶體資料庫替身與 Session MemoryStore，不讀取 `.env`，也不使用應用程式的 `MONGO_URI`。未設定 `TEST_MONGO_URI` 時，MongoDB 整合測試會標示為跳過。
 
-執行 MongoDB 整合測試時，將 `TEST_MONGO_URI` 設為專用測試 replica set 或 sharded cluster 的連線字串，再執行 `npm run test:integration`。測試涵蓋真實唯一索引、TronClass 併發匯入、部分失敗重試及匯入／刪課競爭；會建立隨機命名的 `deadline_radar_test_*` 資料庫，結束後刪除。
+執行 MongoDB 整合測試時，將 `TEST_MONGO_URI` 設為專用測試 replica set 或 sharded cluster 的連線字串，再執行 `npm run test:integration`。測試涵蓋真實唯一索引、TronClass 併發匯入、部分失敗重試及匯入／刪課競爭；會建立隨機命名的 `drt_<32 位十六進位 UUID>` 資料庫（共 36 bytes，符合 Atlas 免費叢集的 38 bytes 上限），結束後刪除。
+
+2026/12/14 驗證結果：作者確認 MongoDB replica-set 整合測試已全數通過。
 
 ## LLM Usage
 ### Backend

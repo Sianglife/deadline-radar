@@ -12,12 +12,13 @@ const { sign } = createRequire(require.resolve('express-session'))('cookie-signa
 test('MongoDB replica-set integration', { skip: !process.env.TEST_MONGO_URI, timeout: 60000 }, async t => {
     // Deliberately do not load .env or use the application's MONGO_URI/database.
     const client = new MongoClient(process.env.TEST_MONGO_URI, { serverSelectionTimeoutMS: 5000, socketTimeoutMS: 10000 });
-    const name = `deadline_radar_test_${randomUUID().replaceAll('-', '')}`;
+    // Keep the full UUID while fitting Atlas free clusters' 38-byte limit.
+    const name = `drt_${randomUUID().replaceAll('-', '')}`;
     let db;
     t.after(async () => {
         try {
             if (db) {
-                assert.match(name, /^deadline_radar_test_[a-f0-9]{32}$/);
+                assert.match(name, /^drt_[a-f0-9]{32}$/);
                 await db.dropDatabase();
             }
         } finally {
