@@ -74,7 +74,7 @@ test('optional descriptions and English task values work in the existing local f
     assert.equal(card.querySelector('.task-type').textContent, '作業');
     assert.equal(card.taskData.course, '資料結構');
     assert.equal(card.taskData.deadline, '2027-01-01T00:15:00+08:00');
-    assert.equal(card.querySelectorAll('p')[1].textContent, '截止日期: 2027/01/01 00:15:00（台灣時間）');
+    assert.equal(card.querySelectorAll('p')[1].textContent, '截止日期: 2027/01/01 00:15（台灣時間）');
     assert.deepEqual(page.alerts, []);
 });
 
@@ -100,7 +100,7 @@ test('UTC instants display and edit as Taiwan time and sort by their actual dead
     page.context.displayTask({ title: '較早', course: '資料結構', type: 'test', deadline: '2027-01-01T00:15:00+08:00', description: '' });
     const cards = page.get('testList').children;
     assert.equal(cards[0].taskData.title, '較早');
-    assert.equal(cards[1].querySelectorAll('p')[1].textContent, '截止日期: 2027/01/01 01:00:00（台灣時間）');
+    assert.equal(cards[1].querySelectorAll('p')[1].textContent, '截止日期: 2027/01/01 01:00（台灣時間）');
     cards[1].querySelector('.editTaskButton').dispatch('click');
     assert.equal(page.get('taskDeadline').value, '2027-01-01T01:00:00');
 });

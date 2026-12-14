@@ -26,7 +26,35 @@ function frontend(page) {
         });
         return elements.get(id);
     } };
-    const context = vm.createContext({ document, TextEncoder, alert: message => alerts.push(message) });
+    const context = vm.createContext({
+        document,
+        TextEncoder,
+        alert: message => alerts.push(message),
+        console: { error() {} },
+        fetch: async (url) => ({
+            ok: true,
+            headers: { get: () => 'application/json' },
+            json: async () => {
+                if (url === '/user') {
+                    return {
+                        userData: {
+                            name: 'Alice',
+                            email: alice,
+                            preference: 3
+                        }
+                    };
+                }
+                if (url === '/course/') {
+                    return {
+                        message: 'success',
+                        courses: []
+                    };
+                }
+                return { message: 'success' };
+            }
+        }),
+        window: { location: { href: '' } }
+    });
     for (const match of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, '../public', match[1]), 'utf8'), context);
     }
@@ -38,12 +66,12 @@ function frontend(page) {
             input.value = value;
             input.listeners.input();
         },
-        submit(values) {
+        async submit(values) {
             alerts.length = 0;
             for (const [id, value] of Object.entries(values)) document.getElementById(id).value = value;
             const target = page === 'settings' ? 'saveProfileButton' : page + 'Form';
             const event = page === 'settings' ? 'click' : 'submit';
-            document.getElementById(target).listeners[event]({ preventDefault() {} });
+            await document.getElementById(target).listeners[event]({ preventDefault() {} });
             return [...alerts];
         },
     };
@@ -74,65 +102,69 @@ test('signup accepts basic email syntax and reminder boundary 7 without verifyin
 
 for (const page of ['signup', 'login']) {
     const values = { name: 'Alice', email: alice, password: 'example-password', reminderDays: '3' };
-    test(page + ' rejects malformed emails using the shared server rule', () => {
+    test(page + ' rejects malformed emails using the shared server rule', async () => {
         const form = frontend(page);
         for (const email of invalidEmails) {
             assert.equal(accountValidation.isValidEmail(email), false);
-            assert.match(form.submit({ ...values, email })[0], /電子郵件/, email);
+            assert.match((await form.submit({ ...values, email }))[0], /電子郵件/, email);
         }
         for (const email of validEmails) {
+            const expectedSuccess = page === 'signup' ? '註冊成功！請登入帳號' : '登入成功';
             assert.equal(accountValidation.isValidEmail(email), true);
-            assert.deepEqual(form.submit({ ...values, email: ' ' + email + ' ' }), ['待完成']);
+            assert.deepEqual(await form.submit({ ...values, email: ' ' + email + ' ' }), [expectedSuccess]);
         }
     });
-    test(page + ' checks UTF-8 bytes and rejects whitespace-only passwords without stripping password spaces', () => {
+    test(page + ' checks UTF-8 bytes and rejects whitespace-only passwords without stripping password spaces', async () => {
         const form = frontend(page);
         for (const password of ['   ', '\t\n', '\u3000']) {
-            assert.deepEqual(form.submit({ ...values, password }), []);
+            assert.deepEqual(await form.submit({ ...values, password }), []);
             assert.match(form.element('passwordError').textContent, /空白/);
         }
+        const expectedSuccess = page === 'signup' ? '註冊成功！請登入帳號' : '登入成功';
         for (const password of ['a'.repeat(72), '中'.repeat(24), '😀'.repeat(18), ' padded password ']) {
-            assert.deepEqual(form.submit({ ...values, password }), ['待完成']);
+            assert.deepEqual(await form.submit({ ...values, password }), [expectedSuccess]);
         }
         for (const password of ['a'.repeat(73), '中'.repeat(25), '😀'.repeat(19), ' ' + 'a'.repeat(72)]) {
-            assert.deepEqual(form.submit({ ...values, password }), []);
+            assert.deepEqual(await form.submit({ ...values, password }), []);
             assert.match(form.element('passwordError').textContent, /72 bytes/);
             assert.equal(form.element('passwordError').hidden, false);
             assert.equal(form.element('password').attributes['aria-invalid'], 'true');
         }
     });
-    test(page + ' shows password feedback only after a failed submit and clears it when corrected', () => {
+    test(page + ' shows password feedback only after a failed submit and clears it when corrected', async () => {
         const form = frontend(page);
         form.inputPassword('😀'.repeat(19));
         assert.equal(form.element('passwordError').hidden, true);
         assert.equal(form.element('passwordError').textContent, '');
-        assert.deepEqual(form.submit({ ...values, password: '😀'.repeat(19) }), []);
+        assert.deepEqual(await form.submit({ ...values, password: '😀'.repeat(19) }), []);
         assert.equal(form.element('passwordError').hidden, false);
         form.inputPassword('😀'.repeat(18));
         assert.equal(form.element('passwordError').hidden, true);
         assert.equal(form.element('passwordError').textContent, '');
         assert.equal(form.element('password').attributes['aria-invalid'], undefined);
-        assert.deepEqual(form.submit({ ...values, password: '😀'.repeat(18) }), ['待完成']);
+        const expectedSuccess = page === 'signup' ? '註冊成功！請登入帳號' : '登入成功';
+        assert.deepEqual(await form.submit({ ...values, password: '😀'.repeat(18) }), [expectedSuccess]);
     });
 }
 
-test('signup rejects names that become empty after trimming, including full-width spaces', () => {
+test('signup rejects names that become empty after trimming, including full-width spaces', async () => {
     const form = frontend('signup');
     for (const name of ['   ', '\t\n', '\u3000']) {
-        assert.match(form.submit({ name, email: alice, password: 'password', reminderDays: '3' })[0], /暱稱/);
+        assert.match((await form.submit({ name, email: alice, password: 'password', reminderDays: '3' }))[0], /暱稱/);
     }
-    assert.deepEqual(form.submit({ name: ' 同學 ', email: alice, password: 'password', reminderDays: '3' }), ['待完成']);
+    assert.deepEqual(await form.submit({ name: ' 同學 ', email: alice, password: 'password', reminderDays: '3' }), ['註冊成功！請登入帳號']);
 });
 
-test('signup and settings both accept 0 and 7 and reject 8 and fractional reminders', () => {
+test('signup and settings both accept 0 and 7 and reject 8 and fractional reminders', async () => {
     for (const page of ['signup', 'settings']) {
         const form = frontend(page);
         const values = { name: 'Alice', userName: 'Alice', email: alice, password: 'password' };
         for (const reminderDays of ['0', '7']) {
-            assert.match(form.submit({ ...values, reminderDays })[0], /待完成|尚未儲存/);
+            const expectedMessage = page === 'signup' ? /註冊成功！請登入帳號/ : /暱稱與提醒天數更新成功！/;
+            assert.match((await form.submit({ ...values, reminderDays }))[0], expectedMessage);
         }
         for (const reminderDays of ['', '-1', '0.5', '8']) {
-            assert.match(form.submit({ ...values, reminderDays })[0], /0 到 7/);
+            assert.match((await form.submit({ ...values, reminderDays }))[0], /0 到 7/);
         }
     }
 });

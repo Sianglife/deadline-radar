@@ -1,6 +1,6 @@
 const loginForm = document.getElementById('loginForm');
 
-loginForm.addEventListener('submit', function(event){
+loginForm.addEventListener('submit', async function(event){
     event.preventDefault();
 
     const email = document.getElementById('email').value.trim();
@@ -18,5 +18,29 @@ loginForm.addEventListener('submit', function(event){
         password: password
     };
 
-    alert("待完成");
+    try{
+        const response = await fetch('/login/',{
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            credentials: 'include',
+            body: JSON.stringify(data)
+        });
+
+        const contentType = response.headers.get('content-type') || '';
+        const result = contentType.includes('application/json') ? await response.json() : {};
+
+        if(!response.ok){
+            alert(result.detail || result.message || '登入失敗，請檢查帳號或密碼');
+            return;
+        }
+
+        alert('登入成功');
+        window.location.href = 'index.html';
+    }
+    catch(error){
+        console.error('登入錯誤:', error);
+        alert('目前無法連線到伺服器，請稍後再試');
+    }
 });
