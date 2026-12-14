@@ -90,6 +90,7 @@ backend 目前於以下操作使用 MongoDB Transaction：
 | `TEST_MONGO_URI` | 自動整合測試專用連線字串，不透過 `.env` 載入 |
 | `SESSION_SECRET` | Session 簽章使用的密鑰 |
 | `APP_ORIGIN` | 合法網站 Origin，供請求來源驗證使用 |
+| `ALLOW_ORIGIN_LOCAL` | 僅為 `true` 時額外允許 `http://localhost:3000`；`false` 或未設定時維持原本來源檢查 |
 | `NODE_ENV` | 執行環境設定，影響 Session Cookie 等行為 |
 | `PORT` | HTTP Server 監聽連接埠，部署時由平台提供或設定 |
 
