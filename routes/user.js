@@ -12,7 +12,8 @@ const requireOrigin = require('../lib/request-origin');
 // Compare against configuration, not untrusted Host/forwarded headers.
 // Production must set APP_ORIGIN; local development defaults to localhost:3000.
 const accountOrigin = requireOrigin(process.env.APP_ORIGIN ??
-    (process.env.NODE_ENV === 'production' ? undefined : 'http://localhost:3000'));
+    (process.env.NODE_ENV === 'production' ? undefined : 'http://localhost:3000'),
+    process.env.ALLOW_ORIGIN_LOCAL === 'true');
 
 // Fields: email, password, name, preference
 router.post('/signup/', async (req, res) => {
