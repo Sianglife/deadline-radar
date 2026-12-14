@@ -43,7 +43,7 @@ for (const env of [
     });
 }
 
-test('real entrypoint starts and shuts down without MongoDB or SESSION_SECRET', { timeout: 10000 }, async t => {
+test('real entrypoint starts without MongoDB or SESSION_SECRET and exits after SIGTERM', { timeout: 10000 }, async t => {
     const child = spawn(process.execPath, ['bin/www'], {
         cwd: path.resolve(__dirname, '..'),
         env: { ...process.env, MONGO_URI: '', SESSION_SECRET: '', FRONTEND_ONLY: 'false', PORT: '0', DOTENV_CONFIG_QUIET: 'true' },
@@ -62,6 +62,10 @@ test('real entrypoint starts and shuts down without MongoDB or SESSION_SECRET', 
     });
     const exited = new Promise(resolve => child.once('exit', (code, signal) => resolve({ code, signal })));
     child.kill('SIGTERM');
-    assert.deepEqual(await exited, { code: 0, signal: null });
+    // Windows forcefully terminates the child instead of running its signal handler.
+    const expected = process.platform === 'win32'
+        ? { code: null, signal: 'SIGTERM' }
+        : { code: 0, signal: null };
+    assert.deepEqual(await exited, expected);
     assert.doesNotMatch(output, /Failed to|MongoParseError/);
 });

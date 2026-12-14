@@ -5,7 +5,8 @@ const { MAX_BODY_BYTES, ImportValidationError, validateImport, importTronclass }
 
 const router = express.Router();
 const importOrigin = requireOrigin(process.env.APP_ORIGIN ??
-    (process.env.NODE_ENV === 'production' ? undefined : 'http://localhost:3000'));
+    (process.env.NODE_ENV === 'production' ? undefined : 'http://localhost:3000'),
+    process.env.ALLOW_ORIGIN_LOCAL === 'true');
 
 function requireImportSession(req, res, next) {
     if (req.session?.isLogin !== true || typeof req.session.userId !== 'string' || !req.session.userId.trim()) {

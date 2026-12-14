@@ -40,7 +40,7 @@ Deadline Radar 的後端使用 MongoDB Atlas 作為雲端資料庫，透過 Node
 | `deadline_radar_test` | `courses` | 手動範例課程資料 |
 | `deadline_radar_test` | `tasks` | 手動範例任務資料 |
 | `session` | `sessions` | 使用者登入 Session |
-| `deadline_radar_test_<隨機識別碼>` | `users`、`courses`、`tasks`、`sessions` | 自動整合測試使用，結束後刪除 |
+| `drt_<32 位十六進位 UUID>` | `users`、`courses`、`tasks`、`sessions` | 自動整合測試使用，結束後刪除 |
 
 資料庫結構如下：
 
@@ -54,7 +54,7 @@ MongoDB Atlas
 │   ├── users
 │   ├── courses
 │   └── tasks
-├── deadline_radar_test_<隨機識別碼>（自動整合測試）
+├── drt_<32 位十六進位 UUID>（自動整合測試）
 │   ├── users
 │   ├── courses
 │   ├── tasks
@@ -67,7 +67,7 @@ MongoDB Atlas
 
 `deadline_radar_test` 可作為手動匯入 Sample Data 的業務資料環境，使用與 `deadline_radar` 相同的 Collection 及欄位設計。
 
-自動整合測試使用 `TEST_MONGO_URI`，不讀取 `.env`，也不使用應用程式的 `MONGO_URI` 或 `MONGO_DB_NAME`。測試自行建立 `deadline_radar_test_*` 資料庫，並將 Session Store 導向同一隔離資料庫，結束後刪除；未設定 `TEST_MONGO_URI` 時會跳過。
+自動整合測試使用 `TEST_MONGO_URI`，不讀取 `.env`，也不使用應用程式的 `MONGO_URI` 或 `MONGO_DB_NAME`。測試自行建立 `drt_<32 位十六進位 UUID>` 資料庫（共 36 bytes，符合 Atlas 免費叢集的 38 bytes 上限），並將 Session Store 導向同一隔離資料庫，結束後刪除；未設定 `TEST_MONGO_URI` 時會跳過。
 
 若手動啟動應用程式並以 `MONGO_DB_NAME=deadline_radar_test` 使用範例資料，Session 仍固定存於該 `MONGO_URI` 的 `session.sessions`；僅切換業務資料庫名稱不代表 Session 已隔離。
 
@@ -90,6 +90,7 @@ backend 目前於以下操作使用 MongoDB Transaction：
 | `TEST_MONGO_URI` | 自動整合測試專用連線字串，不透過 `.env` 載入 |
 | `SESSION_SECRET` | Session 簽章使用的密鑰 |
 | `APP_ORIGIN` | 合法網站 Origin，供請求來源驗證使用 |
+| `ALLOW_ORIGIN_LOCAL` | 僅為 `true` 時額外允許 `http://localhost:3000`；`false` 或未設定時維持原本來源檢查 |
 | `NODE_ENV` | 執行環境設定，影響 Session Cookie 等行為 |
 | `PORT` | HTTP Server 監聽連接埠，部署時由平台提供或設定 |
 
@@ -587,15 +588,15 @@ MONGO_DB_NAME=deadline_radar_test
 
 | 項目 | 目前狀態 | 待確認／後續建議 |
 | --- | --- | --- |
-| Email 唯一性 | 已實作唯一索引及重複鍵處理，隔離測試通過 | 真實唯一索引與併發註冊仍待整合測試驗收 |
+| Email 唯一性 | 已實作唯一索引及重複鍵處理，隔離及真實資料庫整合測試通過 | 2026/12/14 作者確認真實唯一索引與併發註冊驗證通過 |
 | Email 格式與大小寫 | 已實作基本格式驗證，保留原大小寫 | 僅做格式驗證，不寄送帳號驗證信 |
-| 課程級聯刪除 | 已實作 Transaction，隔離測試通過 | 真實 Transaction、關聯任務刪除及 rollback 仍待整合測試驗收 |
-| 任務寫入 Transaction | 已實作，隔離測試通過 | 真實新增任務、變更課程與刪課的併發操作仍待整合測試驗收 |
+| 課程級聯刪除 | 已實作 Transaction，隔離及真實資料庫整合測試通過 | 2026/12/14 作者確認真實 Transaction、關聯任務刪除及 rollback 驗證通過 |
+| 任務寫入 Transaction | 已實作，隔離及真實資料庫整合測試通過 | 2026/12/14 作者確認真實新增任務、變更課程與刪課的併發操作驗證通過 |
 | `_taskRevision` | 已實作 | 維持內部欄位用途，既有資料無須遷移 |
 | 任務完成狀態 | 尚未實作 | 評估是否新增完成狀態，避免已完成任務持續收到提醒 |
 | 時間戳記命名 | 已實作，命名尚未統一 | 保留既有命名；若統一須同步修改程式及範例資料 |
 | Collection 驗證 | 已有程式輸入驗證 | 尚未使用 MongoDB Schema Validation，後續視需求評估 |
-| Session Store 生命週期 | 已完成，隔離測試通過 | 已涵蓋連線與 TTL 索引初始化失敗及關閉；真實資料庫仍待驗收 |
+| Session Store 生命週期 | 已完成，隔離及真實資料庫整合測試通過 | 真實 Session 資料相容性、登入登出及 TTL 索引已驗證；部署環境生命週期仍待驗收 |
 | Session ID 更新 | 已完成，隔離測試通過 | 已涵蓋新 Cookie 登入、舊 Cookie 失效、錯誤帳密不更新及更新／儲存失敗重試 |
 | Session Cookie 部署設定 | 程式與代理測試已完成 | production 已設 trust proxy=1；真實 Render HTTPS／Secure Cookie 仍待部署驗收 |
 | 失效帳號 Session | 待改善 | 確認帳號重置或刪除後的 Session 撤銷策略 |
@@ -607,19 +608,21 @@ MONGO_DB_NAME=deadline_radar_test
 
 ### 8.1 資料庫及部署驗收項目
 
-2026/12/10 於上述 backend 參考版本執行 `npm test`：152 項通過、0 項失敗、1 項 MongoDB 整合測試跳過。本次未提供 `TEST_MONGO_URI`，沒有連線真實資料庫或操作部署環境。
+歷史紀錄：2026/12/10 於上述 backend 參考版本執行 `npm test`：152 項通過、0 項失敗、1 項 MongoDB 整合測試跳過。當時未提供 `TEST_MONGO_URI`，沒有連線真實資料庫或操作部署環境。
+
+最新驗證（2026/12/14）：作者確認 MongoDB replica-set 整合測試已全數通過，涵蓋真實索引、Transaction、資料隔離、Session 資料相容性、登入登出及 TronClass 併發匯入與重試。
 
 已通過的隔離測試包含輸入驗證、日期處理、跨帳號權限、Transaction 替身的 rollback 與併發情境、真實 HTTP／MemoryStore 的登入登出與 Session ID 更新、HTTPS 代理 Cookie，以及啟停流程。OpenAPI 驗證與文件覆蓋的 10 項測試也包含於此次 `npm test`。
 
 以下核取方塊專指真實資料庫或部署環境驗收，隔離測試通過不視為這些項目完成。須於獨立測試環境執行，不得直接修改正式資料庫進行測試。
 
-- [ ] 驗證相同 Email 的併發註冊不會建立重複帳號。
-- [ ] 驗證不同使用者之間的資料隔離。
-- [ ] 驗證刪除課程時會一併刪除相關任務。
-- [ ] 驗證 Transaction 失敗時能正確 rollback。
-- [ ] 驗證新增任務與刪除課程的併發操作。
-- [ ] 驗證變更任務所屬課程與刪除課程的併發操作。
-- [ ] 驗證登入、Session 儲存及登出流程。
+- [x] 驗證相同 Email 的併發註冊不會建立重複帳號。
+- [x] 驗證不同使用者之間的資料隔離。
+- [x] 驗證刪除課程時會一併刪除相關任務。
+- [x] 驗證 Transaction 失敗時能正確 rollback。
+- [x] 驗證新增任務與刪除課程的併發操作。
+- [x] 驗證變更任務所屬課程與刪除課程的併發操作。
+- [x] 驗證登入、Session 儲存及登出流程。
 - [ ] 驗證登入後 Session ID 更新及登出後舊 Cookie 失效。
 - [ ] 驗證 Render 部署環境中的 Session Cookie 行為。
 - [ ] 驗證業務資料庫及 Session Store 的初始化與關閉流程。
@@ -634,7 +637,7 @@ npm run test:integration
 
 整合測試須透過 `TEST_MONGO_URI` 指向支援 MongoDB Transaction 的獨立測試環境；此指令會建立並刪除隨機命名的測試資料庫。它不會讀取 `.env`，未設定時跳過。
 
-真實 MongoDB Transaction、Session 資料相容性或 Render 部署仍待驗收。
+真實 MongoDB Transaction 及 Session 資料相容性已通過整合測試；Render 部署與其餘未勾選項目仍待驗收。
 
 ## 9. TronClass 匯入擴充（本次分支）
 
@@ -642,7 +645,7 @@ npm run test:integration
 
 目前已完成技術可行性研究、概念驗證（PoC）及資料匯入設計，建議透過 Chrome Extension 取得使用者已登入的 TronClass 待辦資料。
 
-`feat/backend-tronclass-import` 已實作 `POST /import/tronclass`、資料驗證、課程／任務 upsert 及下述來源欄位。正式前端預覽、部署及真實資料庫驗收仍須另外完成，尚未變更 PoC 的資料傳遞流程。
+`feat/backend-tronclass-import` 已實作 `POST /import/tronclass`、資料驗證、課程／任務 upsert 及下述來源欄位。2026/12/14 作者確認真實資料庫整合測試已全數通過；正式前端預覽與部署仍須另外完成，尚未變更 PoC 的資料傳遞流程。
 
 ### 9.1 設計原則
 

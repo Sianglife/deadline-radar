@@ -21,6 +21,7 @@ npm ci
 | `SESSION_SECRET` | 完整後端模式必填，固定保存的隨機密鑰；可用下方指令產生。 |
 | `MONGO_DB_NAME` | 主要資料庫名稱，未設定時預設為 `deadline_radar`；Session 固定存於 `session.sessions`。 |
 | `APP_ORIGIN` | 允許登入、登出與 TronClass 匯入的來源，格式為 scheme + host + port，不含路徑；開發環境未設定時預設為 `http://localhost:3000`，正式環境必填。 |
+| `ALLOW_ORIGIN_LOCAL` | 僅設為 `true` 時，額外允許 `http://localhost:3000`；設為 `false` 或未設定時，維持原本 `APP_ORIGIN` 的來源檢查及開發環境預設值。 |
 
 產生 `SESSION_SECRET` 後，將輸出填入 `.env`，後續啟動沿用同一值：
 
@@ -69,7 +70,7 @@ npm start
 使用 Try it out 時，先呼叫 `/login/` 登入，再操作其他端點；瀏覽器會自動保存及攜帶同源的 `session` Cookie，無須手動在 Authorize 輸入。
 註冊不會自動登入；建立任務前，先建立課程並使用回傳的 `course_id`。
 
-`POST /login/`、`POST /logout/` 與 `POST /import/tronclass` 必須攜帶符合伺服器 `APP_ORIGIN` 的 `Origin` header；僅在未提供 `Origin` 時，才改以 `Referer` URL 的 origin 驗證。若 `Origin` 已提供但無效或不符，即使 `Referer` 正確也會拒絕；兩者皆缺少同樣回傳 `403 invalid request origin`。瀏覽器會管理來源 header；使用 curl 等非瀏覽器客戶端時，須自行傳送，例如 `Origin: http://localhost:3000`。詳細規則見 Swagger UI 的 parameters 說明。
+`POST /login/`、`POST /logout/` 與 `POST /import/tronclass` 必須攜帶符合伺服器 `APP_ORIGIN` 的 `Origin` header；設定 `ALLOW_ORIGIN_LOCAL=true` 時，也接受 `http://localhost:3000`。僅在未提供 `Origin` 時，才改以 `Referer` URL 的 origin 驗證，適用相同的允許來源。若 `Origin` 已提供但無效或不符，即使 `Referer` 正確也會拒絕；兩者皆缺少同樣回傳 `403 invalid request origin`。瀏覽器會管理來源 header；使用 curl 等非瀏覽器客戶端時，須自行傳送，例如 `Origin: http://localhost:3000`。詳細規則見 Swagger UI 的 parameters 說明。
 
 本機 curl 範例（請先註冊範例帳號；正式環境請將網址與 `Origin` 換成實際 HTTPS 網址及 `APP_ORIGIN`）：
 
@@ -117,7 +118,9 @@ Render 在代理端終止 HTTPS，再透過 HTTP 轉送給 Express。在`product
 
 預設測試使用隔離的記憶體資料庫替身與 Session MemoryStore，不讀取 `.env`，也不使用應用程式的 `MONGO_URI`。未設定 `TEST_MONGO_URI` 時，MongoDB 整合測試會標示為跳過。
 
-執行 MongoDB 整合測試時，將 `TEST_MONGO_URI` 設為專用測試 replica set 或 sharded cluster 的連線字串，再執行 `npm run test:integration`。測試涵蓋真實唯一索引、TronClass 併發匯入、部分失敗重試及匯入／刪課競爭；會建立隨機命名的 `deadline_radar_test_*` 資料庫，結束後刪除。
+執行 MongoDB 整合測試時，將 `TEST_MONGO_URI` 設為專用測試 replica set 或 sharded cluster 的連線字串，再執行 `npm run test:integration`。測試涵蓋真實唯一索引、TronClass 併發匯入、部分失敗重試及匯入／刪課競爭；會建立隨機命名的 `drt_<32 位十六進位 UUID>` 資料庫（共 36 bytes，符合 Atlas 免費叢集的 38 bytes 上限），結束後刪除。
+
+2026/12/14 驗證結果：作者確認 MongoDB replica-set 整合測試已全數通過。
 
 ## LLM Usage
 ### Backend
