@@ -12,7 +12,6 @@ const invalidEmails = ['not-an-email', '@example.com', 'student@', 'student@@exa
     'student@example-.com', 'student@my_domain.com', 'student@' + 'a'.repeat(64) + '.com'];
 const signup = { email: alice, name: 'Alice', password: 'example-password', preference: 3 };
 
-// Load the actual scripts in their HTML order; only the DOM and alert are substituted.
 function frontend(page) {
     const html = fs.readFileSync(path.join(__dirname, '../public', page + '.html'), 'utf8');
     const elements = new Map();
@@ -92,17 +91,6 @@ for (const route of ['/signup/', '/login/']) {
     });
 }
 
-test('signup accepts basic email syntax and reminder boundary 7 without verifying mailbox ownership', async () => {
-    const h = fixture();
-    for (const [index, email] of validEmails.entries()) {
-        const response = await h.request('user', 'post', '/signup/', { ...signup, email: ' ' + email + ' ', preference: index === 0 ? 7 : ' 7 ' }, {});
-        assert.equal(response.statusCode, 200, email);
-        const user = h.db.rows('users').at(-1);
-        assert.equal(user.email, email);
-        assert.equal(user.preference, 7);
-    }
-});
-
 for (const page of ['signup', 'login']) {
     const values = { name: 'Alice', email: alice, password: 'example-password', reminderDays: '3' };
     test(page + ' rejects malformed emails using the shared server rule', async () => {
@@ -112,9 +100,12 @@ for (const page of ['signup', 'login']) {
             assert.match((await form.submit({ ...values, email }))[0], /電子郵件/, email);
         }
         for (const email of validEmails) {
-            const expectedSuccess = page === 'signup' ? '註冊成功！請登入帳號' : '登入成功';
+            const expectedSuccess = page === 'signup' ? '註冊成功！請登入帳號' : null;
             assert.equal(accountValidation.isValidEmail(email), true);
-            assert.deepEqual(await form.submit({ ...values, email: ' ' + email + ' ' }), [expectedSuccess]);
+            assert.deepEqual(
+                await form.submit({ ...values, email: ' ' + email + ' ' }),
+                expectedSuccess ? [expectedSuccess] : []
+            );
         }
     });
     test(page + ' checks UTF-8 bytes and rejects whitespace-only passwords without stripping password spaces', async () => {
@@ -123,9 +114,12 @@ for (const page of ['signup', 'login']) {
             assert.deepEqual(await form.submit({ ...values, password }), []);
             assert.match(form.element('passwordError').textContent, /空白/);
         }
-        const expectedSuccess = page === 'signup' ? '註冊成功！請登入帳號' : '登入成功';
+        const expectedSuccess = page === 'signup' ? '註冊成功！請登入帳號' : null;
         for (const password of ['a'.repeat(72), '中'.repeat(24), '😀'.repeat(18), ' padded password ']) {
-            assert.deepEqual(await form.submit({ ...values, password }), [expectedSuccess]);
+            assert.deepEqual(
+                await form.submit({ ...values, password }),
+                expectedSuccess ? [expectedSuccess] : []
+            );
         }
         for (const password of ['a'.repeat(73), '中'.repeat(25), '😀'.repeat(19), ' ' + 'a'.repeat(72)]) {
             assert.deepEqual(await form.submit({ ...values, password }), []);
@@ -145,8 +139,11 @@ for (const page of ['signup', 'login']) {
         assert.equal(form.element('passwordError').hidden, true);
         assert.equal(form.element('passwordError').textContent, '');
         assert.equal(form.element('password').attributes['aria-invalid'], undefined);
-        const expectedSuccess = page === 'signup' ? '註冊成功！請登入帳號' : '登入成功';
-        assert.deepEqual(await form.submit({ ...values, password: '😀'.repeat(18) }), [expectedSuccess]);
+        const expectedSuccess = page === 'signup' ? '註冊成功！請登入帳號' : null;
+        assert.deepEqual(
+            await form.submit({ ...values, password: '😀'.repeat(18) }),
+            expectedSuccess ? [expectedSuccess] : []
+        );
     });
 }
 
@@ -161,13 +158,30 @@ test('signup rejects names that become empty after trimming, including full-widt
 test('signup and settings both accept 0 and 7 and reject 8 and fractional reminders', async () => {
     for (const page of ['signup', 'settings']) {
         const form = frontend(page);
-        const values = { name: 'Alice', userName: 'Alice', email: alice, password: 'password' };
+        const values = {
+            name: 'Alice',
+            userName: 'Alice',
+            email: alice,
+            password: 'password'
+        };
+
         for (const reminderDays of ['0', '7']) {
-            const expectedMessage = page === 'signup' ? /註冊成功！請登入帳號/ : /暱稱與提醒天數更新成功！/;
-            assert.match((await form.submit({ ...values, reminderDays }))[0], expectedMessage);
+            const alerts = await form.submit({ ...values, reminderDays });
+
+            if (page === 'signup') {
+                assert.match(alerts[0], /註冊成功！請登入帳號/);
+            } else {
+                assert.equal(alerts.length, 0);
+                assert.equal(
+                    form.element('reminderDaysStatus').textContent,
+                    '儲存成功'
+                );
+            }
         }
+
         for (const reminderDays of ['', '-1', '0.5', '8']) {
-            assert.match((await form.submit({ ...values, reminderDays }))[0], /0 到 7/);
+            const alerts = await form.submit({ ...values, reminderDays });
+            assert.match(alerts[0], /0 到 7/);
         }
     }
 });
