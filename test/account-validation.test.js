@@ -12,11 +12,13 @@ const invalidEmails = ['not-an-email', '@example.com', 'student@', 'student@@exa
     'student@example-.com', 'student@my_domain.com', 'student@' + 'a'.repeat(64) + '.com'];
 const signup = { email: alice, name: 'Alice', password: 'example-password', preference: 3 };
 
-// Load the actual scripts in their HTML order; only the DOM and alert are substituted.
+// Load the actual scripts in their HTML order with browser APIs stubbed.
 function frontend(page) {
     const html = fs.readFileSync(path.join(__dirname, '../public', page + '.html'), 'utf8');
     const elements = new Map();
     const alerts = [];
+    const requests = [];
+    const location = { href: '' };
     const document = { getElementById(id) {
         if (!elements.has(id)) elements.set(id, { value: '', textContent: '', hidden: true, listeners: {}, attributes: {},
             addEventListener(event, callback) { this.listeners[event] = callback; },
@@ -31,29 +33,23 @@ function frontend(page) {
         TextEncoder,
         alert: message => alerts.push(message),
         console: { error() {} },
-        fetch: async (url) => ({
-            ok: true,
-            headers: { get: () => 'application/json' },
-            json: async () => {
-                if (url === '/user') {
-                    return {
-                        userData: {
-                            name: 'Alice',
-                            email: alice,
-                            preference: 3
-                        }
-                    };
+        async fetch(url, options) {
+            requests.push({ url, options });
+            return {
+                ok: true,
+                headers: { get: () => 'application/json' },
+                async json() {
+                    if (url === '/user') {
+                        return { userData: { name: 'Alice', email: alice, preference: 3 } };
+                    }
+                    if (url === '/course/') {
+                        return { message: 'success', courses: [] };
+                    }
+                    return { message: 'success' };
                 }
-                if (url === '/course/') {
-                    return {
-                        message: 'success',
-                        courses: []
-                    };
-                }
-                return { message: 'success' };
-            }
-        }),
-        window: { location: { href: '' } }
+            };
+        },
+        window: { location }
     });
     for (const match of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, '../public', match[1]), 'utf8'), context);
@@ -61,6 +57,8 @@ function frontend(page) {
     return {
         html,
         element: id => document.getElementById(id),
+        requests,
+        location,
         inputPassword(value) {
             const input = document.getElementById('password');
             input.value = value;
@@ -71,6 +69,8 @@ function frontend(page) {
                 await new Promise(resolve => setImmediate(resolve));
             }
             alerts.length = 0;
+            requests.length = 0;
+            location.href = '';
             for (const [id, value] of Object.entries(values)) document.getElementById(id).value = value;
             const target = page === 'settings' ? 'saveProfileButton' : page + 'Form';
             const event = page === 'settings' ? 'click' : 'submit';
@@ -78,6 +78,24 @@ function frontend(page) {
             return [...alerts];
         },
     };
+}
+
+async function assertSuccessfulSubmission(form, page, values) {
+    const alerts = await form.submit(values);
+    if (page === 'signup') {
+        assert.deepEqual(alerts, ['註冊成功！請登入帳號']);
+        return;
+    }
+
+    assert.equal(form.requests.length, 1);
+    const [{ url, options }] = form.requests;
+    assert.equal(url, '/login/');
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(options.body), {
+        email: values.email.trim(),
+        password: values.password,
+    });
+    assert.equal(form.location.href, 'index.html');
 }
 
 for (const route of ['/signup/', '/login/']) {
@@ -112,9 +130,8 @@ for (const page of ['signup', 'login']) {
             assert.match((await form.submit({ ...values, email }))[0], /電子郵件/, email);
         }
         for (const email of validEmails) {
-            const expectedSuccess = page === 'signup' ? '註冊成功！請登入帳號' : '登入成功';
             assert.equal(accountValidation.isValidEmail(email), true);
-            assert.deepEqual(await form.submit({ ...values, email: ' ' + email + ' ' }), [expectedSuccess]);
+            await assertSuccessfulSubmission(form, page, { ...values, email: ' ' + email + ' ' });
         }
     });
     test(page + ' checks UTF-8 bytes and rejects whitespace-only passwords without stripping password spaces', async () => {
@@ -123,9 +140,8 @@ for (const page of ['signup', 'login']) {
             assert.deepEqual(await form.submit({ ...values, password }), []);
             assert.match(form.element('passwordError').textContent, /空白/);
         }
-        const expectedSuccess = page === 'signup' ? '註冊成功！請登入帳號' : '登入成功';
         for (const password of ['a'.repeat(72), '中'.repeat(24), '😀'.repeat(18), ' padded password ']) {
-            assert.deepEqual(await form.submit({ ...values, password }), [expectedSuccess]);
+            await assertSuccessfulSubmission(form, page, { ...values, password });
         }
         for (const password of ['a'.repeat(73), '中'.repeat(25), '😀'.repeat(19), ' ' + 'a'.repeat(72)]) {
             assert.deepEqual(await form.submit({ ...values, password }), []);
@@ -145,8 +161,7 @@ for (const page of ['signup', 'login']) {
         assert.equal(form.element('passwordError').hidden, true);
         assert.equal(form.element('passwordError').textContent, '');
         assert.equal(form.element('password').attributes['aria-invalid'], undefined);
-        const expectedSuccess = page === 'signup' ? '註冊成功！請登入帳號' : '登入成功';
-        assert.deepEqual(await form.submit({ ...values, password: '😀'.repeat(18) }), [expectedSuccess]);
+        await assertSuccessfulSubmission(form, page, { ...values, password: '😀'.repeat(18) });
     });
 }
 
