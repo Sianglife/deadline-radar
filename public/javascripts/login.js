@@ -36,7 +36,6 @@ loginForm.addEventListener('submit', async function(event){
             return;
         }
 
-        alert('登入成功');
         window.location.href = 'index.html';
     }
     catch(error){
