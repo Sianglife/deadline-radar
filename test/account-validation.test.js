@@ -67,6 +67,9 @@ function frontend(page) {
             input.listeners.input();
         },
         async submit(values) {
+            if(page === 'settings'){
+                await new Promise(resolve => setImmediate(resolve));
+            }
             alerts.length = 0;
             for (const [id, value] of Object.entries(values)) document.getElementById(id).value = value;
             const target = page === 'settings' ? 'saveProfileButton' : page + 'Form';

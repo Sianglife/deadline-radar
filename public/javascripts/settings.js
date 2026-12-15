@@ -1,23 +1,41 @@
+let userDataLoaded = false;
+let isSavingProfile = false;
+let originalUserName = '';
+let originalReminderDays = 0;
+
+const userNameInput = document.getElementById('userName');
+const reminderDaysInput = document.getElementById('reminderDays');
+const saveProfileButton = document.getElementById('saveProfileButton');
+const retryUserDataButton = document.getElementById('retryUserDataButton');
+
+retryUserDataButton.hidden = true;
+userNameInput.disabled = true;
+reminderDaysInput.disabled = true;
+saveProfileButton.disabled = true;
+
 async function loadUserData() {
     try {
+        retryUserDataButton.disabled = true;
         const response = await fetch('/user', {
             method: 'GET',
             credentials: 'include'
         });
 
         if (!response.ok) {
-            alert('無法取得使用者資料，請重新登入');
-            window.location.href = 'login.html';
-            return;
+            if(response.status === 401 || response.status === 403){
+                alert('無法取得使用者資料，請重新登入');
+                window.location.href = 'login.html';
+                return;
+            }
+
+            throw new Error(`取的使用者資料失敗，HTTP ${response.status}`);
         }
 
         const contentType = response.headers.get('content-type') || '';
         const result = contentType.includes('application/json') ? await response.json() : {};
 
         if(!result.userData){
-            alert('無法取得使用者資料，請重新登入');
-            window.location.href = 'login.html';
-            return;
+            throw new Error('使用者資料格式錯誤或資料不存在');
         }
 
         const userData = result.userData;
@@ -25,21 +43,34 @@ async function loadUserData() {
         document.getElementById('userName').value = userData.name;
         document.getElementById('userEmail').value = userData.email;
         document.getElementById('reminderDays').value = userData.preference;
+        originalUserName = userData.name;
+        originalReminderDays = userData.preference;
+        userDataLoaded = true;
+        retryUserDataButton.hidden = true;
+        userNameInput.disabled = false;
+        reminderDaysInput.disabled = false;
+        saveProfileButton.disabled = false;
 
     } catch (error) {
         console.error('取得使用者資料失敗：', error);
+        retryUserDataButton.hidden = false;
         alert('目前無法取得使用者資料，請稍後再試');
+    }
+    finally {
+        retryUserDataButton.disabled = false;
     }
 }
 
-loadUserData();
-loadCourses();
+retryUserDataButton.addEventListener('click', function() {
+    retryUserDataButton.hidden = true;
+    loadUserData();
+});
 
-
-
-const newCourseName = document.getElementById('newCourseName')
-const addCourseButton = document.getElementById('addCourseButton')
-const courseList = document.getElementById('courseList')
+const newCourseName = document.getElementById('newCourseName');
+const addCourseButton = document.getElementById('addCourseButton');
+const courseList = document.getElementById('courseList');
+let coursesLoaded = false;
+let isAddingCourse = false;
 
 function addCourseToList(courseName, courseId) {
     const courseItem = document.createElement('div');
@@ -181,6 +212,7 @@ async function loadCourses() {
         result.courses.forEach(course => {
             addCourseToList(course.name, course._id);
         });
+        coursesLoaded = true;
 
     } catch (error) {
         console.error('取得課程清單失敗：', error);
@@ -196,6 +228,11 @@ newCourseName.addEventListener('keydown', function(event){
 });
 
 addCourseButton.addEventListener('click', async function(){
+    if(!coursesLoaded){
+        alert('課程設定尚未載入完成，請稍後再試');
+        return;
+    }
+    if(isAddingCourse) return;
     const courseName = newCourseName.value.trim();
 
     if(courseName === ""){
@@ -209,6 +246,9 @@ addCourseButton.addEventListener('click', async function(){
             return;
         }
     }
+
+    isAddingCourse = true;
+    addCourseButton.disabled = true;
 
     try{
         const response = await fetch('/course/new/', {
@@ -238,11 +278,20 @@ addCourseButton.addEventListener('click', async function(){
         console.error('新增課程失敗：', error);
         alert('目前無法連線到伺服器，請稍後再試');
     }
+
+    finally{
+        isAddingCourse = false;
+        addCourseButton.disabled = false;
+    }
 });
 
-const saveProfileButton = document.getElementById('saveProfileButton');
 
 saveProfileButton.addEventListener('click', async function(){
+    if(!userDataLoaded){
+        alert('個人資料尚未載入完成，請稍後再試');
+        return;
+    }
+    if(isSavingProfile) return;
     const userName = document.getElementById('userName').value.trim();
     const reminderDays = document.getElementById('reminderDays').value;
 
@@ -257,6 +306,11 @@ saveProfileButton.addEventListener('click', async function(){
         alert('提醒天數必須介於 0 到 7 天');
         return;
     }
+
+    isSavingProfile = true;
+    saveProfileButton.disabled = true;
+
+    let nameUpdated = false;
 
     try{
         const response = await fetch('/prefer/name/', {
@@ -278,6 +332,8 @@ saveProfileButton.addEventListener('click', async function(){
             return;
         }
 
+        nameUpdated = true;
+
         const countdownResponse = await fetch('/prefer/countdown/',{
             method: 'POST',
             headers:{
@@ -293,15 +349,70 @@ saveProfileButton.addEventListener('click', async function(){
         const countdownResult = countdownContentType.includes('application/json') ? await countdownResponse.json(): {};
 
         if (!countdownResponse.ok){
-            alert('暱稱已更新，但提醒天數更新失敗：' + (countdownResult.message || '請稍後再試'));
+            try{
+                const rollbackResponse = await fetch('/prefer/name/',{
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    credentials: 'include',
+                    body: JSON.stringify({
+                        new_name: originalUserName
+                    })
+                });
+                if (!rollbackResponse.ok) {
+                    throw new Error('暱稱恢復失敗');
+                }
+                alert('提醒天數更新失敗，暱稱已恢復原值：' +(countdownResult.message || '請稍後再試'));
+            }
+            catch (rollbackError) {
+                console.error('恢復暱稱失敗：', rollbackError);
+                alert('提醒天數更新失敗，且暱稱恢復失敗，請重新載入個人資料確認');
+            }
             return;
+
         }
+
+        originalUserName = userName;
+        originalReminderDays = reminderDaysNumber;
 
         alert('暱稱與提醒天數更新成功！');
     }
 
     catch (error){
         console.error('更新設定失敗：', error);
-        alert('目前無法連線到伺服器，請稍後再試');
+        if (nameUpdated) {
+            try {
+                const rollbackResponse = await fetch('/prefer/name/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    credentials: 'include',
+                    body: JSON.stringify({
+                        new_name: originalUserName
+                    })
+                });
+                if (!rollbackResponse.ok) {
+                    throw new Error('暱稱恢復失敗');
+                }
+                alert('提醒天數更新發生錯誤，暱稱已恢復原值');
+            }
+            catch (rollbackError) {
+                console.error('恢復暱稱失敗：', rollbackError);
+                alert('更新設定發生錯誤，且暱稱恢復失敗，請重新載入個人資料確認');
+            }
+        }
+        else {
+            alert('目前無法連線到伺服器，請稍後再試');
+        }
+    }
+
+    finally{
+        isSavingProfile = false;
+        saveProfileButton.disabled = false;
     }
 });
+
+loadUserData();
+loadCourses();
