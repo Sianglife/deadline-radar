@@ -12,9 +12,15 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/CountdownRequest"
+            example:
+              new_countdown: 3
+              expected_user_email: student@example.com
           application/x-www-form-urlencoded:
             schema:
               $ref: "#/components/schemas/CountdownRequest"
+            example:
+              new_countdown: " 5 "
+              expected_user_email: student@example.com
       responses:
         "200":
           description: 倒數設定修改成功。
@@ -39,6 +45,8 @@ paths:
           $ref: "#/components/responses/LoginRequired"
         "404":
           $ref: "#/components/responses/UserNotFound"
+        "409":
+          $ref: "#/components/responses/AccountChanged"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
@@ -58,9 +66,15 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/NameRequest"
+            example:
+              new_name: 新名稱
+              expected_user_email: student@example.com
           application/x-www-form-urlencoded:
             schema:
               $ref: "#/components/schemas/NameRequest"
+            example:
+              new_name: " 表單名稱 "
+              expected_user_email: student@example.com
       responses:
         "200":
           description: 顯示名稱修改成功。
@@ -85,6 +99,8 @@ paths:
           $ref: "#/components/responses/LoginRequired"
         "404":
           $ref: "#/components/responses/UserNotFound"
+        "409":
+          $ref: "#/components/responses/AccountChanged"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
@@ -94,20 +110,39 @@ paths:
 
 components:
   schemas:
+    ExpectedUserEmail:
+      type: string
+      description: 讀取 GET /user 時取得的 userData.email。請原樣傳入，須與目前登入帳號的電子郵件完全一致。
+      example: student@example.com
     CountdownRequest:
       type: object
       required:
         - new_countdown
+        - expected_user_email
       properties:
         new_countdown:
           $ref: "#/components/schemas/CountdownInput"
+        expected_user_email:
+          $ref: "#/components/schemas/ExpectedUserEmail"
     NameRequest:
       type: object
       required:
         - new_name
+        - expected_user_email
       properties:
         new_name:
           description: 至少包含一個非空白字元，儲存前會移除前後空白。
           allOf:
             - $ref: "#/components/schemas/NonBlankString"
           example: 新名稱
+        expected_user_email:
+          $ref: "#/components/schemas/ExpectedUserEmail"
+  responses:
+    AccountChanged:
+      description: expected_user_email 缺漏、型別不是字串，或與目前登入帳號不符。請先透過 GET /user 重新載入資料，確認要修改的帳號後再送出。
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Message"
+          example:
+            message: account changed, please reload
