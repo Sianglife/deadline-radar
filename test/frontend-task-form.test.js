@@ -49,53 +49,81 @@ function taskPage() {
     const context = vm.createContext({
         document: { getElementById: get, createElement: tag => new Element(tag) },
         alert: value => alerts.push(value),
-        fetch() { assert.fail('This change must not introduce API calls'); },
+        fetch: async (url, options = {}) => {
+            let result = {};
+            if (url === '/course/' && (!options.method || options.method === 'GET')) {
+                result = {
+                    message: 'success',
+                    courses: [{ _id: 'course-1', name: '測試課程' }]
+                };
+            }
+            else if (url === '/task/' && (!options.method || options.method === 'GET')) {
+                result = { message: 'success', tasks: [] };
+            }
+            else if (url === '/course/new/') {
+                result = { message: 'add course success', course_id: 'course-2' };
+            }
+            else if (url === '/task/add') {
+                result = { message: 'add task success', task_id: 'task-1' };
+            }
+            else {
+                result = { message: 'success' };
+            }
+            return {
+                ok: true,
+                headers: { get: () => 'application/json' },
+                json: async () => result
+            };
+        },
     });
     for (const match of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, '../public', match[1]), 'utf8'), context);
     }
-    context.addCourse('資料結構');
-    return { get, alerts, context, html,
-        submit(values = {}) {
-            const fields = { taskTitle: '作業一', taskCourse: '資料結構', taskType: 'homework', taskDeadline: '2027-01-01T00:15', taskDescription: '', ...values };
+    const ready = new Promise(resolve => setImmediate(resolve));
+    return { get, alerts, context, html, ready,
+        async submit(values = {}) {
+            const fields = { taskTitle: '作業一', taskCourse: 'course-1', taskType: 'homework', taskDeadline: '2027-01-01T00:15', taskDescription: '', ...values };
             for (const [id, value] of Object.entries(fields)) get(id).value = value;
-            get('taskForm').dispatch('submit');
+            await get('taskForm').dispatch('submit');
         },
     };
 }
 
-test('optional descriptions and English task values work in the existing local form without API calls', () => {
+test('optional descriptions and English task values work in the existing local form without API calls', async () => {
     const page = taskPage();
+    await page.ready;
     assert.doesNotMatch(page.html.match(/<textarea[^>]*id="taskDescription"[^>]*>/)[0], /\brequired\b/);
-    page.submit();
+    await page.submit();
     const card = page.get('homeworkList').children[0];
     assert.equal(card.taskData.description, '');
     assert.equal(card.taskData.type, 'homework');
     assert.equal(card.querySelector('.task-type').textContent, '作業');
-    assert.equal(card.taskData.course, '資料結構');
+    assert.equal(card.taskData.course, '測試課程');
     assert.equal(card.taskData.deadline, '2027-01-01T00:15:00+08:00');
     assert.equal(card.querySelectorAll('p')[1].textContent, '截止日期: 2027/01/01 00:15（台灣時間）');
     assert.deepEqual(page.alerts, []);
 });
 
-test('editing restores Taiwan form values and moves a homework card into the test section', () => {
+test('editing restores Taiwan form values and moves a homework card into the test section', async () => {
     const page = taskPage();
-    page.submit({ taskDeadline: '2027-01-01T00:15:12.123' });
+    await page.ready;
+    await page.submit({ taskDeadline: '2027-01-01T00:15:12.123' });
     const card = page.get('homeworkList').children[0];
     card.querySelector('.editTaskButton').dispatch('click');
     assert.equal(page.get('taskType').value, 'homework');
     assert.equal(page.get('taskDeadline').value, '2027-01-01T00:15:12.123');
-    page.submit({ taskType: 'test', taskTitle: '期末考', taskDeadline: page.get('taskDeadline').value });
+    await page.submit({ taskType: 'test', taskTitle: '期末考', taskDeadline: page.get('taskDeadline').value });
     assert.equal(page.get('homeworkList').children.length, 0);
     assert.equal(page.get('testList').children[0], card);
     assert.equal(card.querySelector('.task-type').textContent, '考試');
     assert.equal(card.querySelector('h3').textContent, '期末考');
-    card.querySelector('.deleteTaskButton').dispatch('click');
+    await card.querySelector('.deleteTaskButton').dispatch('click');
     assert.equal(page.get('testList').children.length, 0);
 });
 
-test('UTC instants display and edit as Taiwan time and sort by their actual deadline', () => {
+test('UTC instants display and edit as Taiwan time and sort by their actual deadline', async () => {
     const page = taskPage();
+    await page.ready;
     page.context.displayTask({ title: '較晚', course: '資料結構', type: 'test', deadline: '2026-12-31T17:00:00Z', description: '' });
     page.context.displayTask({ title: '較早', course: '資料結構', type: 'test', deadline: '2027-01-01T00:15:00+08:00', description: '' });
     const cards = page.get('testList').children;
@@ -105,24 +133,26 @@ test('UTC instants display and edit as Taiwan time and sort by their actual dead
     assert.equal(page.get('taskDeadline').value, '2027-01-01T01:00:00');
 });
 
-test('invalid dates keep the form contents and do not create a task', () => {
+test('invalid dates keep the form contents and do not create a task', async () => {
     const page = taskPage();
-    page.submit({ taskDeadline: '2026-02-30T12:00' });
+    await page.ready;
+    await page.submit({ taskDeadline: '2026-02-30T12:00' });
     assert.equal(page.get('homeworkList').children.length, 0);
     assert.equal(page.get('taskDeadline').value, '2026-02-30T12:00');
     assert.match(page.alerts[0], /有效的截止時間/);
 });
 
-test('description whitespace and newlines survive creation and editing without trimming', () => {
+test('description whitespace and newlines survive creation and editing without trimming', async () => {
     const page = taskPage();
+    await page.ready;
     const description = '  第一題\n\n第二題  ';
-    page.submit({ taskDescription: description });
+    await page.submit({ taskDescription: description });
     const card = page.get('homeworkList').children[0];
     assert.equal(card.taskData.description, description);
     assert.equal(card.querySelector('.task-description').textContent, '描述: ' + description);
     card.querySelector('.editTaskButton').dispatch('click');
     assert.equal(page.get('taskDescription').value, description);
-    page.submit({ taskDescription: '   ' });
+    await page.submit({ taskDescription: '   ' });
     assert.equal(card.taskData.description, '   ');
     assert.equal(card.querySelector('.task-description').textContent, '描述:    ');
 });

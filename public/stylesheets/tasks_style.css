@@ -282,3 +282,31 @@ nav button {
         gap: 8px;
     }
 }
+
+.load-error {
+    margin: 15px 0;
+    padding: 15px;
+    background-color: #FCE8E8;
+    border: 1px solid #E5B8B8;
+    border-radius: 8px;
+    color: #9B3C3C;
+}
+
+.load-error button {
+    margin-left: 10px;
+    padding: 8px 15px;
+    border: none;
+    border-radius: 6px;
+    background-color: #354B75;
+    color: white;
+    cursor: pointer;
+}
+
+.load-error button:hover {
+    background-color: #263958;
+}
+
+.load-error button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
