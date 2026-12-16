@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-function taskPage({ tasks = [] } = {}) {
+function taskPage({ tasks = [], preference = 3, onPatch } = {}) {
     class Element {
         constructor(tag = 'div') {
             this.tag = tag; this.children = []; this.listeners = {}; this.style = {};
@@ -67,7 +67,13 @@ function taskPage({ tasks = [] } = {}) {
         fetch: async (url, options = {}) => {
             requests.push({ url, method: options.method ?? 'GET', body: options.body });
             let result = {};
-            if (url === '/course/' && (!options.method || options.method === 'GET')) {
+            if (url === '/user' && (!options.method || options.method === 'GET')) {
+                result = {
+                    message: 'OK',
+                    userData: { preference }
+                };
+            }
+            else if (url === '/course/' && (!options.method || options.method === 'GET')) {
                 result = {
                     message: 'success',
                     courses: [{ _id: 'course-1', name: '測試課程' }]
@@ -78,6 +84,10 @@ function taskPage({ tasks = [] } = {}) {
             }
             else if (url === '/course/new/') {
                 result = { message: 'add course success', course_id: 'course-2' };
+            }
+            else if (url === '/task/' && options.method === 'PATCH') {
+                if (onPatch) await onPatch();
+                result = { message: 'update task success' };
             }
             else if (url === '/task/add') {
                 result = { message: 'add task success', task_id: 'task-1' };
@@ -132,7 +142,7 @@ test('editing a loaded task preserves its course without selecting it again', as
     const page = taskPage({ tasks: [task] });
     await page.ready;
 
-    assert.deepEqual(page.requests.map(({ method, url }) => `${method} ${url}`), ['GET /course/', 'GET /task/']);
+    assert.deepEqual(page.requests.map(({ method, url }) => `${method} ${url}`), ['GET /course/', 'GET /user', 'GET /task/']);
     const course = page.get('taskCourse');
     assert.ok(course.options.some(option => option.value === task.course_id && option.textContent === '測試課程'));
     const card = page.get('homeworkList').children[0];
@@ -201,4 +211,95 @@ test('description whitespace and newlines survive creation and editing without t
     await page.submit({ taskDescription: '   ' });
     assert.equal(card.taskData.description, '   ');
     assert.equal(card.querySelector('.task-description').textContent, '描述:    ');
+});
+
+test('task reminder status uses the saved user preference', async () => {
+    const task = {
+        _id: 'reminder-task',
+        title: '提醒測試',
+        course_id: 'course-1',
+        type: 'homework',
+        endTime: new Date(Date.now() + 4 * 86400000).toISOString(),
+        description: ''
+    };
+
+    const page = taskPage({
+        tasks: [task],
+        preference: 5
+    });
+
+    await page.ready;
+
+    const card = page.get('homeworkList').children[0];
+
+    assert.ok(card);
+    assert.equal(card.querySelector('.remainingDays').style.color, 'red');
+});
+
+test('saving task A does not overwrite task B opened while PATCH is pending', async () => {
+    let finishPatch;
+    let notifyPatchStarted;
+
+    const patchStarted = new Promise(resolve => {
+        notifyPatchStarted = resolve;
+    });
+
+    const patchGate = new Promise(resolve => {
+        finishPatch = resolve;
+    });
+
+    const tasks = [
+        {
+            _id: 'task-a',
+            title: '任務 A',
+            course_id: 'course-1',
+            type: 'homework',
+            endTime: '2027-01-01T00:15:00+08:00',
+            description: 'A 的描述'
+        },
+        {
+            _id: 'task-b',
+            title: '任務 B',
+            course_id: 'course-1',
+            type: 'homework',
+            endTime: '2027-01-02T00:15:00+08:00',
+            description: 'B 的描述'
+        }
+    ];
+
+    const page = taskPage({
+        tasks,
+        onPatch: async () => {
+            notifyPatchStarted();
+            await patchGate;
+        }
+    });
+
+    await page.ready;
+
+    const cards = page.get('homeworkList').children;
+    const cardA = cards.find(card => card.taskData._id === 'task-a');
+    const cardB = cards.find(card => card.taskData._id === 'task-b');
+
+    assert.ok(cardA);
+    assert.ok(cardB);
+
+    cardA.querySelector('.editTaskButton').dispatch('click');
+    page.get('taskTitle').value = 'A 更新後';
+
+    const saving = page.get('taskForm').dispatch('submit');
+
+    await patchStarted;
+
+    cardB.querySelector('.editTaskButton').dispatch('click');
+    page.get('taskTitle').value = 'B 正在編輯';
+    page.get('taskDescription').value = 'B 尚未儲存的內容';
+
+    finishPatch();
+    await saving;
+
+    assert.equal(cardA.querySelector('h3').textContent, 'A 更新後');
+    assert.equal(cardB.querySelector('h3').textContent, '任務 B');
+    assert.equal(page.get('taskTitle').value, 'B 正在編輯');
+    assert.equal(page.get('taskDescription').value, 'B 尚未儲存的內容');
 });

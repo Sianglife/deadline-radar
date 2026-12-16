@@ -95,6 +95,12 @@ async function loadTasks() {
     retryTasksButton.disabled = true;
 
     try {
+        const userResult = await requestJson('/user');
+        const preference = userResult.userData?.preference;
+        if(!Number.isSafeInteger(preference) || preference < 0 || preference > 7){
+            throw new Error('無法取得有效的提醒天數，請重新載入');
+        }
+        reminderDays = preference;
         const result = await requestJson('/task/');
         const tasks = Array.isArray(result.tasks) ? result.tasks : [];
 
@@ -298,7 +304,7 @@ function displayTask(task){
         editingTask = taskItem;
 
         taskTitle.value = taskItem.taskData.title;
-        taskCourse.value = taskItem.taskData.course;
+        taskCourse.value = taskItem.taskData.course_id;
         taskType.value = taskItem.taskData.type;
         taskDeadline.value = taskTime.toInput(taskItem.taskData.deadline);
         taskDescription.value = taskItem.taskData.description;
@@ -375,6 +381,7 @@ taskForm.addEventListener('submit',async function(event){
     }
 
     if (isSavingTask) return;
+    const taskBeingEdited = editingTask;
     isSavingTask = true;
     saveTaskButton.disabled = true;
 
@@ -400,9 +407,9 @@ taskForm.addEventListener('submit',async function(event){
     };
 
     try {
-        if (editingTask) {
-            const taskId = editingTask.taskData.task_id ||
-                editingTask.taskData._id;
+        if (taskBeingEdited) {
+            const taskId = taskBeingEdited.taskData.task_id ||
+                taskBeingEdited.taskData._id;
 
             if (!taskId) {
                 throw new Error('找不到任務 ID，無法編輯。');
@@ -446,14 +453,16 @@ taskForm.addEventListener('submit',async function(event){
         return;
     }
 
-    if (editingTask) {
-        editingTask.taskData = task;
-        editingTask.querySelector("h3").textContent = task.title;
-        editingTask.querySelectorAll("p")[0].textContent = `課程: ${task.course}`;
-        editingTask.querySelector(".task-type").textContent = taskTypeLabels[task.type];
-        editingTask.querySelectorAll("p")[1].textContent = `截止日期: ${taskTime.format(task.deadline)}（台灣時間）`;
+    const shouldResetForm = editingTask === taskBeingEdited;
+
+    if (taskBeingEdited) {
+        taskBeingEdited.taskData = task;
+        taskBeingEdited.querySelector("h3").textContent = task.title;
+        taskBeingEdited.querySelectorAll("p")[0].textContent = `課程: ${task.course}`;
+        taskBeingEdited.querySelector(".task-type").textContent = taskTypeLabels[task.type];
+        taskBeingEdited.querySelectorAll("p")[1].textContent = `截止日期: ${taskTime.format(task.deadline)}（台灣時間）`;
         const remainingDays = calculateRemainingDays(task.deadline);
-        const remainingDaysElement = editingTask.querySelector(".remainingDays");
+        const remainingDaysElement = taskBeingEdited.querySelector(".remainingDays");
 
         if (remainingDays > reminderDays) {
             remainingDaysElement.textContent = `還有 ${remainingDays} 天`;
@@ -475,30 +484,32 @@ taskForm.addEventListener('submit',async function(event){
             remainingDaysElement.textContent = `已逾期 ${Math.abs(remainingDays)} 天`;
             remainingDaysElement.style.color = "red";
         }
-        editingTask.querySelector(".task-description").textContent = `描述: ${task.description}`;
+        taskBeingEdited.querySelector(".task-description").textContent = `描述: ${task.description}`;
 
-        editingTask.remove();
+        taskBeingEdited.remove();
 
         if (task.type === 'homework'){
-            homeworkList.appendChild(editingTask);
+            homeworkList.appendChild(taskBeingEdited);
             sortTasks(homeworkList);
         }
         else{
-            testList.appendChild(editingTask);
+            testList.appendChild(taskBeingEdited);
             sortTasks(testList);
         }
 
-        editingTask = null;
+        if (editingTask === taskBeingEdited) {
+            editingTask = null;
+        }
     }
     else {
         displayTask(task);
     }
 
-    taskForm.reset();
-
-    newCourseGroup.style.display = "none";
-
-    taskCourse.value = "";
+    if (shouldResetForm) {
+        taskForm.reset();
+        newCourseGroup.style.display = "none";
+        taskCourse.value = "";
+    }
 
     isSavingTask = false;
     saveTaskButton.disabled = false;
