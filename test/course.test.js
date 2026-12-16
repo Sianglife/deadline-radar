@@ -12,7 +12,12 @@ function seeded() {
 
 test('course creation trims its name and uses the session owner and timestamps', async () => {
     const h = fixture();
-    const res = await h.request('course', 'post', '/new/', { course_name: ' Course ', owner: bob, createAt: 'forged' });
+    const res = await h.request('course', 'post', '/new/', {
+        course_name: ' Course ',
+        expected_user_email: alice,
+        owner: bob,
+        createAt: 'forged'
+    });
     assert.equal(res.statusCode, 200);
     const row = h.db.rows('courses')[0];
     assert.equal(res.body.course_id, String(row._id));
@@ -20,6 +25,24 @@ test('course creation trims its name and uses the session owner and timestamps',
     assert.equal(row.owner, alice);
     assert.ok(Number.isFinite(row.createAt.getTime()));
     assert.equal(row.updateAt, null);
+});
+
+test('course creation rejects missing or mismatched expected account', async () => {
+    const h = fixture();
+
+    const missingEmail = await h.request('course', 'post', '/new/', {
+        course_name: 'Course'
+    });
+
+    assert.equal(missingEmail.statusCode, 409);
+
+    const mismatchedEmail = await h.request('course', 'post', '/new/', {
+        course_name: 'Course',
+        expected_user_email: bob
+    });
+
+    assert.equal(mismatchedEmail.statusCode, 409);
+    assert.equal(h.db.rows('courses').length, 0);
 });
 
 test('course lists contain only the current owner, including empty lists', async () => {

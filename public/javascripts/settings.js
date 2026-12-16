@@ -26,12 +26,21 @@ const reminderDaysStatus = document.getElementById('reminderDaysStatus');
 function invalidateSettingsForAccountChange() {
     accountSessionValid = false;
     userDataLoaded = false;
+    coursesLoaded = false;
+    courseRequestVersion++;
 
     userNameInput.disabled = true;
     reminderDaysInput.disabled = true;
     saveProfileButton.disabled = true;
 
-    alert('登入帳號已變更，請重新載入設定頁面');
+    newCourseName.disabled = true;
+    addCourseButton.disabled = true;
+    retryCoursesButton.disabled = true;
+
+    newCourseName.value = '';
+    courseList.replaceChildren();
+
+    alert('登入帳號已變更，請重新載入頁面');
 }
 
 function setProfileStatus(field, message) {
@@ -179,6 +188,8 @@ async function loadUserData() {
         userNameInput.disabled = false;
         reminderDaysInput.disabled = false;
         saveProfileButton.disabled = false;
+        newCourseName.disabled = false;
+        loadCourses();
 
     } catch (error) {
         console.error('取得使用者資料失敗：', error);
@@ -201,8 +212,13 @@ const courseList = document.getElementById('courseList');
 let coursesLoaded = false;
 let isLoadingCourses = false;
 let isAddingCourse = false;
+let courseRequestVersion = 0;
 
 const retryCoursesButton = document.getElementById('retryCoursesButton');
+
+newCourseName.disabled = true;
+addCourseButton.disabled = true;
+retryCoursesButton.disabled = true;
 
 function addCourseToList(courseName, courseId) {
     const courseItem = document.createElement('div');
@@ -336,9 +352,11 @@ function addCourseToList(courseName, courseId) {
 }
 
 async function loadCourses() {
-    if (isLoadingCourses) return;
+    if (!accountSessionValid || !userDataLoaded || isLoadingCourses) return;
 
     isLoadingCourses = true;
+    const requestVersion = courseRequestVersion;
+
     retryCoursesButton.hidden = true;
     retryCoursesButton.disabled = true;
     addCourseButton.disabled = true;
@@ -354,6 +372,14 @@ async function loadCourses() {
             ? await response.json()
             : {};
 
+        if (
+            !accountSessionValid ||
+            !userDataLoaded ||
+            requestVersion !== courseRequestVersion
+        ) {
+            return;
+        }
+
         if (!response.ok) {
             throw new Error(result.message || '無法取得課程清單');
         }
@@ -362,7 +388,7 @@ async function loadCourses() {
             throw new Error('課程資料格式錯誤');
         }
 
-        courseList.innerHTML = '';
+        courseList.replaceChildren();
 
         result.courses.forEach(course => {
             addCourseToList(course.name, course._id);
@@ -371,44 +397,52 @@ async function loadCourses() {
         coursesLoaded = true;
 
     } catch (error) {
-        console.error('取得課程清單失敗：', error);
+        if (
+            !accountSessionValid ||
+            !userDataLoaded ||
+            requestVersion !== courseRequestVersion
+        ) {
+            return;
+        }
+
+        console.error('載入課程清單失敗：', error);
         coursesLoaded = false;
         retryCoursesButton.hidden = false;
         alert(error.message || '目前無法取得課程清單，請稍後再試');
+
     } finally {
         isLoadingCourses = false;
-        retryCoursesButton.disabled = false;
-        addCourseButton.disabled = !coursesLoaded;
+
+        if (
+            accountSessionValid &&
+            userDataLoaded &&
+            requestVersion === courseRequestVersion
+        ) {
+            retryCoursesButton.disabled = false;
+            addCourseButton.disabled = !coursesLoaded;
+        }
     }
 }
 
-retryCoursesButton.addEventListener('click', function() {
-    loadCourses();
-});
-
-newCourseName.addEventListener('keydown', function(event){
-    if (event.key === 'Enter') {
-        event.preventDefault();
-        addCourseButton.click();
-    }
-});
-
-addCourseButton.addEventListener('click', async function(){
-    if(!coursesLoaded){
-        alert('課程設定尚未載入完成，請稍後再試');
+addCourseButton.addEventListener('click', async function() {
+    if (!accountSessionValid || !userDataLoaded || !coursesLoaded) {
         return;
     }
-    if(isAddingCourse) return;
+
+    if (isAddingCourse) return;
+
     const courseName = newCourseName.value.trim();
 
-    if(courseName === ""){
-        alert("請輸入課程名稱");
+    if (courseName === '') {
+        alert('請輸入課程名稱');
         return;
     }
+
     const existingCourses = courseList.querySelectorAll('.course-item span');
-    for (let course of existingCourses){
-        if (course.textContent === courseName){
-            alert('這個課程已經存在！');
+
+    for (const course of existingCourses) {
+        if (course.textContent === courseName) {
+            alert('此課程已存在');
             return;
         }
     }
@@ -416,38 +450,66 @@ addCourseButton.addEventListener('click', async function(){
     isAddingCourse = true;
     addCourseButton.disabled = true;
 
-    try{
+    const requestVersion = courseRequestVersion;
+    const expectedUserEmail = originalUserEmail;
+
+    try {
         const response = await fetch('/course/new/', {
             method: 'POST',
-            headers:{
+            headers: {
                 'Content-Type': 'application/json'
             },
             credentials: 'include',
             body: JSON.stringify({
-                course_name: courseName
+                course_name: courseName,
+                expected_user_email: expectedUserEmail
             })
         });
 
         const contentType = response.headers.get('content-type') || '';
-        const result = contentType.includes('application/json') ? await response.json() : {};
+        const result = contentType.includes('application/json')
+            ? await response.json()
+            : {};
 
-        if(!response.ok){
+        if (
+            !accountSessionValid ||
+            !userDataLoaded ||
+            requestVersion !== courseRequestVersion
+        ) {
+            return;
+        }
+
+        if (response.status === 409) {
+            invalidateSettingsForAccountChange();
+            return;
+        }
+
+        if (!response.ok) {
             alert(result.message || '新增課程失敗');
             return;
         }
 
         addCourseToList(courseName, result.course_id);
         newCourseName.value = '';
-    }
 
-    catch (error){
+    } catch (error) {
+        if (
+            !accountSessionValid ||
+            !userDataLoaded ||
+            requestVersion !== courseRequestVersion
+        ) {
+            return;
+        }
+
         console.error('新增課程失敗：', error);
         alert('目前無法連線到伺服器，請稍後再試');
-    }
 
-    finally{
+    } finally {
         isAddingCourse = false;
-        addCourseButton.disabled = !coursesLoaded;
+
+        if (accountSessionValid && userDataLoaded) {
+            addCourseButton.disabled = !coursesLoaded;
+        }
     }
 });
 
@@ -512,4 +574,3 @@ saveProfileButton.addEventListener('click', async function() {
 });
 
 loadUserData();
-loadCourses();

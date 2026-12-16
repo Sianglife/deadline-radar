@@ -38,6 +38,13 @@ router.post('/new/', auth, async (req, res) => {
         });
     }
 
+    const expectedUserEmail = req.body?.expected_user_email;
+    if(typeof expectedUserEmail !== 'string' || expectedUserEmail !== req.session.userId){
+        return res.status(409).json({
+            message: 'account changed, please reload'
+        });
+    }
+
     try {
         const courses = client.db(mongo_db_name).collection('courses');
         const result = await courses.insertOne({

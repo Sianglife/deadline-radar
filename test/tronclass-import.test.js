@@ -197,7 +197,7 @@ test('editing an imported task course/type is allowed and reimport recreates its
     const h = fixture();
     await send(h, [item()]);
     const taskId = String(h.db.rows('tasks')[0]._id);
-    const newCourse = await h.request('course', 'post', '/new/', { course_name: 'Manual target' });
+    const newCourse = await h.request('course', 'post', '/new/', {course_name: 'Manual target', expected_user_email: alice});
     assert.equal((await h.request('task', 'patch', '/', { task_id: taskId, course_id: newCourse.body.course_id, type: 'test', description: 'moved notes' })).statusCode, 200);
     assert.deepEqual((await send(h, [item()])).body, counts({ tasksCreated: 1 }));
     assert.equal(h.db.rows('tasks').length, 2);

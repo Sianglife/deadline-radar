@@ -19,8 +19,28 @@ function frontend(page) {
     const alerts = [];
     const requests = [];
     const location = { href: '' };
+    let accountMessageHandler;
+    class MockBroadcastChannel {
+        addEventListener(event, callback) {
+            if (event === 'message') {
+                accountMessageHandler = callback;
+            }
+        }
+        postMessage() {}
+        close() {}
+    }
     const document = { getElementById(id) {
-        if (!elements.has(id)) elements.set(id, { value: '', textContent: '', hidden: true, listeners: {}, attributes: {},
+        if (!elements.has(id)) elements.set(id, {
+            value: '',
+            textContent: '',
+            hidden: true,
+            disabled: false,
+            listeners: {},
+            attributes: {},
+            children: [],
+            replaceChildren(...children) {
+                this.children = children;
+            },
             addEventListener(event, callback) { this.listeners[event] = callback; },
             setAttribute(name, value) { this.attributes[name] = value; },
             removeAttribute(name) { delete this.attributes[name]; },
@@ -29,6 +49,7 @@ function frontend(page) {
         return elements.get(id);
     } };
     const context = vm.createContext({
+        BroadcastChannel: MockBroadcastChannel,
         document,
         TextEncoder,
         alert: message => alerts.push(message),
@@ -76,6 +97,9 @@ function frontend(page) {
             const event = page === 'settings' ? 'click' : 'submit';
             await document.getElementById(target).listeners[event]({ preventDefault() {} });
             return [...alerts];
+        },
+        notifyAccountChanged() {
+            accountMessageHandler({ data: { type: 'account-changed' } });
         },
     };
 }
@@ -207,4 +231,25 @@ test('signup and settings both accept 0 and 7 and reject 8 and fractional remind
             assert.match(alerts[0], /0 到 7/);
         }
     }
+});
+
+test('settings clears and disables course controls after account changes', async () => {
+    const form = frontend('settings');
+
+    await new Promise(resolve => setImmediate(resolve));
+
+    assert.equal(form.element('newCourseName').disabled, false);
+    assert.equal(form.element('addCourseButton').disabled, false);
+
+    form.element('newCourseName').value = 'Physics';
+    form.element('courseList').children.push({});
+    assert.equal(form.element('courseList').children.length, 1);
+
+    form.notifyAccountChanged();
+
+    assert.equal(form.element('newCourseName').disabled, true);
+    assert.equal(form.element('addCourseButton').disabled, true);
+    assert.equal(form.element('retryCoursesButton').disabled, true);
+    assert.equal(form.element('newCourseName').value, '');
+    assert.equal(form.element('courseList').children.length, 0);
 });

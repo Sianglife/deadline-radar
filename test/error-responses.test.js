@@ -53,7 +53,7 @@ const cases = [
     ['task', 'delete', '/', { task_id: id }],
     ['task', 'patch', '/', { task_id: id, title: 'Updated' }],
     ['course', 'get', '/', {}],
-    ['course', 'post', '/new/', { course_name: 'Course' }],
+    ['course', 'post', '/new/', {course_name: 'Course', expected_user_email: 'alice@example.com'}],
     ['course', 'delete', '/', { course_id: id }],
     ['course', 'patch', '/', { course_id: id, course_name: 'Updated' }],
     ['preference', 'post', '/countdown/', {new_countdown: 3, expected_user_email: 'alice@example.com'}],

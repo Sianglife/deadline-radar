@@ -81,7 +81,7 @@ test('HTTP requests can create, update, list and delete a course and its tasks u
     const identity = { email: alice, password: 'example-password' };
     assert.equal((await client.request('/signup/', { method: 'POST', body: { ...identity, name: 'Alice', preference: 3 } })).status, 200);
     assert.equal((await client.request('/login/', { method: 'POST', headers: originHeaders, body: identity })).status, 200);
-    const course = await client.request('/course/new/', { method: 'POST', body: { course_name: 'Course' } });
+    const course = await client.request('/course/new/', { method: 'POST', body: {course_name: 'Course', expected_user_email: alice} });
     assert.equal(course.status, 200);
     const course_id = course.body.course_id;
     const task = await client.request('/task/add', { method: 'POST', body: { course_id, title: 'Task', type: 'homework', endTime: '2026-12-14T23:59:00+08:00' } });
