@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-function taskPage() {
+function taskPage({ tasks = [] } = {}) {
     class Element {
         constructor(tag = 'div') {
             this.tag = tag; this.children = []; this.listeners = {}; this.style = {};
@@ -14,12 +14,22 @@ function taskPage() {
         addEventListener(event, callback) { this.listeners[event] = callback; }
         dispatch(event) { return this.listeners[event]({ preventDefault() {} }); }
         appendChild(child) { child.remove(); this.children.push(child); child.parent = this; return child; }
+        replaceChildren() {
+            for (const child of [...this.children]) child.remove();
+            if (this.tag === 'select') this.value = '';
+        }
         remove() {
             if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1);
             this.parent = null;
         }
         insertBefore(child, reference) {
             child.remove(); this.children.splice(this.children.indexOf(reference), 0, child); child.parent = this;
+        }
+        get value() { return this._value; }
+        set value(value) {
+            const text = String(value);
+            const missingOption = this.tag === 'select' && !this.options.some(option => option.value === text);
+            this._value = missingOption ? '' : text;
         }
         get options() { return this.children; }
         get lastElementChild() { return this.children.at(-1); }
@@ -42,14 +52,20 @@ function taskPage() {
     get('taskForm').reset = () => {
         for (const id of ['taskTitle', 'taskCourse', 'newCourseName', 'taskType', 'taskDeadline', 'taskDescription']) get(id).value = defaults[id] ?? '';
     };
-    for (const value of ['', '__add_course__']) {
-        const option = new Element('option'); option.value = value; get('taskCourse').appendChild(option);
+    for (const [, id, options] of html.matchAll(/<select[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/select>/g)) {
+        for (const [, value] of options.matchAll(/<option value="([^"]*)"/g)) {
+            const option = new Element('option');
+            option.value = value;
+            get(id).appendChild(option);
+        }
     }
     const alerts = [];
+    const requests = [];
     const context = vm.createContext({
         document: { getElementById: get, createElement: tag => new Element(tag) },
         alert: value => alerts.push(value),
         fetch: async (url, options = {}) => {
+            requests.push({ url, method: options.method ?? 'GET', body: options.body });
             let result = {};
             if (url === '/course/' && (!options.method || options.method === 'GET')) {
                 result = {
@@ -58,7 +74,7 @@ function taskPage() {
                 };
             }
             else if (url === '/task/' && (!options.method || options.method === 'GET')) {
-                result = { message: 'success', tasks: [] };
+                result = { message: 'success', tasks };
             }
             else if (url === '/course/new/') {
                 result = { message: 'add course success', course_id: 'course-2' };
@@ -80,7 +96,7 @@ function taskPage() {
         vm.runInContext(fs.readFileSync(path.join(__dirname, '../public', match[1]), 'utf8'), context);
     }
     const ready = new Promise(resolve => setImmediate(resolve));
-    return { get, alerts, context, html, ready,
+    return { get, alerts, context, html, ready, requests,
         async submit(values = {}) {
             const fields = { taskTitle: '作業一', taskCourse: 'course-1', taskType: 'homework', taskDeadline: '2027-01-01T00:15', taskDescription: '', ...values };
             for (const [id, value] of Object.entries(fields)) get(id).value = value;
@@ -89,7 +105,7 @@ function taskPage() {
     };
 }
 
-test('optional descriptions and English task values work in the existing local form without API calls', async () => {
+test('optional descriptions and English task values work when creating a task', async () => {
     const page = taskPage();
     await page.ready;
     assert.doesNotMatch(page.html.match(/<textarea[^>]*id="taskDescription"[^>]*>/)[0], /\brequired\b/);
@@ -102,6 +118,36 @@ test('optional descriptions and English task values work in the existing local f
     assert.equal(card.taskData.deadline, '2027-01-01T00:15:00+08:00');
     assert.equal(card.querySelectorAll('p')[1].textContent, '截止日期: 2027/01/01 00:15（台灣時間）');
     assert.deepEqual(page.alerts, []);
+});
+
+test('editing a loaded task preserves its course without selecting it again', async () => {
+    const task = {
+        _id: 'saved-task',
+        title: '原始標題',
+        course_id: 'course-1',
+        type: 'homework',
+        endTime: '2027-01-01T00:15:00+08:00',
+        description: ''
+    };
+    const page = taskPage({ tasks: [task] });
+    await page.ready;
+
+    assert.deepEqual(page.requests.map(({ method, url }) => `${method} ${url}`), ['GET /course/', 'GET /task/']);
+    const course = page.get('taskCourse');
+    assert.ok(course.options.some(option => option.value === task.course_id && option.textContent === '測試課程'));
+    const card = page.get('homeworkList').children[0];
+    card.querySelector('.editTaskButton').dispatch('click');
+    assert.equal(course.value, task.course_id);
+
+    page.get('taskTitle').value = '更新標題';
+    await page.get('taskForm').dispatch('submit');
+    const { url, method, body } = page.requests.at(-1);
+    assert.equal(url, '/task/');
+    assert.equal(method, 'PATCH');
+    const update = JSON.parse(body);
+    assert.equal(update.task_id, task._id);
+    assert.equal(update.course_id, task.course_id);
+    assert.equal(update.title, '更新標題');
 });
 
 test('editing restores Taiwan form values and moves a homework card into the test section', async () => {
