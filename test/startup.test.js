@@ -63,7 +63,7 @@ function startServer({ env = {}, httpCloseError, databaseCloseError, sessionClos
         },
     };
     const modules = {
-        '../app': { set() {}, get() { return false; } },
+        '../app': { set() {} },
         debug: () => () => {},
         http: { createServer: () => server },
         '../lib/db': { client, mongo_db_name: 'test-database' },
