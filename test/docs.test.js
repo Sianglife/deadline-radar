@@ -120,7 +120,9 @@ test('documented validation and authorization error examples match actual route 
         ['task', 'delete', '/', { task_id: 'bad' }, 400],
         ['task', 'delete', '/', { task_id: String(new ObjectId()) }, 404],
         ['preference', 'post', '/countdown/', { new_countdown: -1, expected_user_email: alice }, 400],
+        ['preference', 'post', '/countdown/', { new_countdown: 5 }, 409],
         ['preference', 'post', '/name/', { new_name: '' }, 400],
+        ['preference', 'post', '/name/', { new_name: 'Other name' }, 409],
         ['preference', 'post', '/name/', { new_name: 'Name', expected_user_email: 'missing@example.com'}, 404, loggedIn('missing@example.com')],
     ];
     const mounts = { user: '', course: '/course', task: '/task', preference: '/prefer' };
@@ -201,10 +203,12 @@ test('declared HTML parser errors match HTTP 400, 413 and 415 responses', async 
     assert.equal(h.db.stats.calls, 0);
 });
 
-test('documented form requests support signup, login and numeric string preferences', async t => {
+test('documented preference examples work as JSON and form data after signup and login', async t => {
+    const api = await definition();
     const h = fixture();
     const client = await httpClient(t, h.app());
-    const identity = { email: alice, password: 'form-password' };
+    const countdownForm = api.paths['/prefer/countdown/'].post.requestBody.content['application/x-www-form-urlencoded'];
+    const identity = { email: countdownForm.example.expected_user_email, password: 'form-password' };
     const signup = await fetch(`${client.base}/signup/`, { method: 'POST', body: new URLSearchParams({ ...identity, name: ' Form User ', preference: '0' }), signal: AbortSignal.timeout(5000) });
     assert.equal(signup.status, 200);
     await signup.text();
@@ -214,10 +218,28 @@ test('documented form requests support signup, login and numeric string preferen
     assert.equal(login.status, 200);
     const cookie = login.headers.get('set-cookie').split(';')[0];
     await login.text();
-    const preference = await fetch(`${client.base}/prefer/countdown/`, { method: 'POST', headers: { Cookie: cookie }, body: new URLSearchParams({new_countdown: ' 5 ', expected_user_email: alice}), signal: AbortSignal.timeout(5000) });
-    assert.equal(preference.status, 200);
-    await preference.text();
-    assert.equal(h.db.rows('users')[0].preference, 5);
+
+    for (const path of ['/prefer/countdown/', '/prefer/name/']) {
+        const operation = api.paths[path].post;
+        for (const [mediaType, { schema, example }] of Object.entries(operation.requestBody.content)) {
+            assert.ok(schema.required.includes('expected_user_email'), `${path} ${mediaType}`);
+            const body = mediaType === 'application/json' ? JSON.stringify(example) : new URLSearchParams(example);
+            const response = await fetch(`${client.base}${path}`, {
+                method: 'POST',
+                headers: { Cookie: cookie, 'Content-Type': mediaType },
+                body,
+                signal: AbortSignal.timeout(5000),
+            });
+            assert.equal(response.status, 200, `${path} ${mediaType}`);
+            assert.deepEqual(await response.json(), operation.responses['200'].content['application/json'].example);
+            const user = h.db.rows('users')[0];
+            if (path === '/prefer/countdown/') {
+                assert.equal(user.preference, Number(example.new_countdown));
+            } else {
+                assert.equal(user.name, example.new_name.trim());
+            }
+        }
+    }
 });
 
 test('documentation and its JSON specification remain available when session storage fails', async t => {
