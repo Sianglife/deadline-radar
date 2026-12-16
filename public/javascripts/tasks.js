@@ -1,5 +1,14 @@
 let editingTask = null;
 let reminderDays = 3;
+let courses = [];
+let isLoadingCourses = false;
+let isLoadingTasks = false;
+let isSavingTask = false;
+
+const courseLoadError = document.getElementById('courseLoadError');
+const taskLoadError = document.getElementById('taskLoadError');
+const retryCoursesButton = document.getElementById('retryCoursesButton');
+const retryTasksButton = document.getElementById('retryTasksButton');
 const taskTypeLabels = { homework: '作業', test: '考試' };
 const addTaskButton = document.getElementById('addTaskButton');
 const taskForm = document.getElementById('taskForm');
@@ -15,6 +24,105 @@ const taskDeadline = document.getElementById('taskDeadline');
 const taskDescription = document.getElementById('taskDescription');
 const homeworkList = document.getElementById('homeworkList');
 const testList = document.getElementById('testList');
+
+async function requestJson(url, options = {}) {
+    const response = await fetch(url, {
+        ...options,
+        credentials: 'include',
+        headers: {
+            ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+            ...options.headers
+        }
+    });
+
+    const contentType = response.headers.get('content-type') || '';
+    const result = contentType.includes('application/json')
+        ? await response.json()
+        : {};
+
+    if (!response.ok) {
+        throw new Error(
+            result.detail || result.message || '目前無法完成請求，請稍後再試。'
+        );
+    }
+
+    return result;
+}
+
+async function loadCourses() {
+    if (isLoadingCourses) return;
+
+    isLoadingCourses = true;
+    retryCoursesButton.disabled = true;
+
+    try {
+        const result = await requestJson('/course/');
+        courses = Array.isArray(result.courses) ? result.courses : [];
+
+        taskCourse.replaceChildren();
+
+        const emptyOption = document.createElement('option');
+        emptyOption.value = '';
+        emptyOption.textContent = '請選擇課程';
+        taskCourse.appendChild(emptyOption);
+
+        courses.forEach((course) => {
+            const option = document.createElement('option');
+            option.value = String(course._id);
+            option.textContent = course.name;
+            taskCourse.appendChild(option);
+        });
+
+        const addOption = document.createElement('option');
+        addOption.value = '__add_course__';
+        addOption.textContent = '＋ 新增課程';
+        taskCourse.appendChild(addOption);
+
+        courseLoadError.style.display = 'none';
+    } catch (error) {
+        courseLoadError.style.display = 'block';
+        console.error('載入課程失敗：', error);
+    } finally {
+        isLoadingCourses = false;
+        retryCoursesButton.disabled = false;
+    }
+}
+
+async function loadTasks() {
+    if (isLoadingTasks) return;
+
+    isLoadingTasks = true;
+    retryTasksButton.disabled = true;
+
+    try {
+        const result = await requestJson('/task/');
+        const tasks = Array.isArray(result.tasks) ? result.tasks : [];
+
+        homeworkList.replaceChildren();
+        testList.replaceChildren();
+
+        tasks.forEach((task) => {
+            const course = courses.find(
+                (item) => String(item._id) === String(task.course_id)
+            );
+
+            displayTask({
+                ...task,
+                task_id: String(task._id),
+                course: course ? course.name : '未知課程',
+                deadline: task.endTime
+            });
+        });
+
+        taskLoadError.style.display = 'none';
+    } catch (error) {
+        taskLoadError.style.display = 'block';
+        console.error('載入任務失敗：', error);
+    } finally {
+        isLoadingTasks = false;
+        retryTasksButton.disabled = false;
+    }
+}
 
 addTaskButton.addEventListener('click', function(){
     taskForm.style.display = "block";
@@ -39,37 +147,65 @@ taskCourse.addEventListener('change', function(){
     }
 });
 
-function addCourse(courseName){
-    const  existingCourse = Array.from(taskCourse.options).find(function(option){
-        return option.value === courseName;
-    });
+async function addCourse(courseName) {
+    const normalizedName = courseName.trim();
 
-    if(existingCourse){
-        alert("課程已存在");
-        taskCourse.value = courseName;
+    if (!normalizedName) {
+        alert('請輸入課程名稱');
         return;
     }
 
-    const option = document.createElement('option');
-    // TODO(API 串接)：改用後端的課程 ID；新增課程須先呼叫 API 取得 course_id，再建立選項。
-    // 本次僅調整現有表單，保留課名作為 value，不產生假 ID，也不新增 API 呼叫。
-    option.value = courseName;
-    option.textContent = courseName;
+    const existingCourse = courses.find(
+        (course) => course.name === normalizedName
+    );
 
-    taskCourse.insertBefore(option, taskCourse.lastElementChild);
-    taskCourse.value = courseName;
+    if (existingCourse) {
+        alert('課程已存在');
+        taskCourse.value = String(existingCourse._id);
+        return;
+    }
+
+    try {
+        const result = await requestJson('/course/new/', {
+            method: 'POST',
+            body: JSON.stringify({
+                course_name: normalizedName
+            })
+        });
+
+        if (!result.course_id) {
+            throw new Error('新增課程成功，但沒有取得課程 ID。');
+        }
+
+        const newCourse = {
+            _id: String(result.course_id),
+            name: normalizedName
+        };
+
+        courses.push(newCourse);
+
+        const option = document.createElement('option');
+        option.value = newCourse._id;
+        option.textContent = newCourse.name;
+
+        taskCourse.insertBefore(option, taskCourse.lastElementChild);
+        taskCourse.value = newCourse._id;
+
+        newCourseGroup.style.display = 'none';
+        newCourseName.value = '';
+    } catch (error) {
+        alert(error.message || '新增課程失敗，請稍後再試。');
+    }
 }
 
-newCourseName.addEventListener('change', function(){
+newCourseName.addEventListener('change', async function(){
     const courseName = newCourseName.value.trim();
-    if(courseName === ""){
+
+    if (courseName === "") {
         return;
     }
 
-    addCourse(courseName);
-
-    newCourseName.value = "";
-    newCourseGroup.style.display = "none";
+    await addCourse(courseName);
 });
 
 function calculateRemainingDays(deadline) {
@@ -174,8 +310,26 @@ function displayTask(task){
         });
     });
     const deleteTaskButton = taskItem.querySelector(".deleteTaskButton");
-    deleteTaskButton.addEventListener("click", function(){
-        taskItem.remove();
+    deleteTaskButton.addEventListener("click", async function() {
+        const taskId = taskItem.taskData.task_id || taskItem.taskData._id;
+
+        if (!taskId) {
+            alert('找不到任務 ID，無法刪除。');
+            return;
+        }
+
+        try {
+            await requestJson('/task/', {
+                method: 'DELETE',
+                body: JSON.stringify({
+                    task_id: String(taskId)
+                })
+            });
+
+            taskItem.remove();
+        } catch (error) {
+            alert(error.message || '刪除任務失敗，請稍後再試。');
+        }
     });
 }
 
@@ -190,7 +344,7 @@ function sortTasks(list) {
     });
 }
 
-taskForm.addEventListener('submit', function(event){
+taskForm.addEventListener('submit',async function(event){
     event.preventDefault();
     const title = taskTitle.value.trim();
     const course = taskCourse.value;
@@ -220,12 +374,76 @@ taskForm.addEventListener('submit', function(event){
         return;
     }
 
+    if (isSavingTask) return;
+    isSavingTask = true;
+    saveTaskButton.disabled = true;
+
+    const selectedCourse = courses.find(
+        (item) => String(item._id) === String(course)
+    );
+
+    if (!selectedCourse) {
+        alert('找不到所選課程，請重新選擇。');
+        isSavingTask = false;
+        saveTaskButton.disabled = false;
+        return;
+    }
+
     const task = {
         title: title,
-        course: course,
+        course: selectedCourse.name,
+        course_id: String(selectedCourse._id),
         type: type,
         deadline: deadline,
+        endTime: deadline,
         description: description
+    };
+
+    try {
+        if (editingTask) {
+            const taskId = editingTask.taskData.task_id ||
+                editingTask.taskData._id;
+
+            if (!taskId) {
+                throw new Error('找不到任務 ID，無法編輯。');
+            }
+
+            await requestJson('/task/', {
+                method: 'PATCH',
+                body: JSON.stringify({
+                    task_id: String(taskId),
+                    title: task.title,
+                    endTime: task.endTime,
+                    course_id: task.course_id,
+                    description: task.description,
+                    type: task.type
+                })
+            });
+
+            task.task_id = String(taskId);
+        } else {
+            const result = await requestJson('/task/add', {
+                method: 'POST',
+                body: JSON.stringify({
+                    title: task.title,
+                    endTime: task.endTime,
+                    course_id: task.course_id,
+                    description: task.description,
+                    type: task.type
+                })
+            });
+
+            if (!result.task_id) {
+                throw new Error('新增任務成功，但沒有取得任務 ID。');
+            }
+
+            task.task_id = String(result.task_id);
+        }
+    } catch (error) {
+        alert(error.message || '儲存任務失敗，請稍後再試。');
+        isSavingTask = false;
+        saveTaskButton.disabled = false;
+        return;
     }
 
     if (editingTask) {
@@ -281,4 +499,26 @@ taskForm.addEventListener('submit', function(event){
     newCourseGroup.style.display = "none";
 
     taskCourse.value = "";
+
+    isSavingTask = false;
+    saveTaskButton.disabled = false;
 });
+retryCoursesButton.addEventListener('click', async function() {
+    await loadCourses();
+
+    if (courseLoadError.style.display === 'none') {
+        await loadTasks();
+    }
+});
+
+retryTasksButton.addEventListener('click', loadTasks);
+
+async function initializeTaskPage() {
+    await loadCourses();
+
+    if (courseLoadError.style.display === 'none') {
+        await loadTasks();
+    }
+}
+
+initializeTaskPage();
