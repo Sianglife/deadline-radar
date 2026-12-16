@@ -5,6 +5,13 @@ const session = require('express-session');
 const { alice, fixture, httpClient } = require('../test-support/fixture');
 const originHeaders = { Origin: 'http://localhost:3000' };
 
+for (const [condition, secret] of [['unset', undefined], ['empty', ''], ['whitespace only', '   ']]) {
+    test(`app refuses to start when SESSION_SECRET is ${condition}`, () => {
+        const h = fixture({}, { SESSION_SECRET: secret });
+        assert.throws(() => h.app(), /SESSION_SECRET must be set before starting the server/);
+    });
+}
+
 test('unknown paths return the custom 404 page without exposing a stack trace', async t => {
     const h = fixture();
     const client = await httpClient(t, h.app());

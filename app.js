@@ -10,6 +10,11 @@ const session = require("express-session");
 // .env
 require('dotenv').config()
 
+const sessionSecret = process.env.SESSION_SECRET;
+if (!sessionSecret?.trim()) {
+  throw new Error('SESSION_SECRET must be set before starting the server');
+}
+
 const { store: sessionStore } = require('./lib/session-store');
 
 var taskRouter = require('./routes/task');
@@ -32,7 +37,7 @@ app.use('/docs', require('./docs'));
 // session settings
 app.use(session({
   name: "session",
-  secret: process.env.SESSION_SECRET, // 固定保存的隨機長字串
+  secret: sessionSecret, // 固定保存的隨機長字串
   resave: false,
   saveUninitialized: false,
 
