@@ -19,7 +19,7 @@ function load(relative, mocks, logs) {
         require: name => Object.hasOwn(mocks, name) ? mocks[name] : localRequire(name),
         console: { error: (...args) => logs.push(args) },
         Buffer,
-        process: { env: {} },
+        process: { env: { SESSION_SECRET: 'isolated-test-secret' } },
         __dirname: path.dirname(filename),
     };
     vm.runInNewContext(fs.readFileSync(filename, 'utf8'), context, { filename });
