@@ -56,8 +56,8 @@ const cases = [
     ['course', 'post', '/new/', { course_name: 'Course' }],
     ['course', 'delete', '/', { course_id: id }],
     ['course', 'patch', '/', { course_id: id, course_name: 'Updated' }],
-    ['preference', 'post', '/countdown/', { new_countdown: 3 }],
-    ['preference', 'post', '/name/', { new_name: 'Alice' }],
+    ['preference', 'post', '/countdown/', {new_countdown: 3, expected_user_email: 'alice@example.com'}],
+    ['preference', 'post', '/name/', {new_name: 'Alice',expected_user_email: 'alice@example.com'}],
 ];
 
 for (const [file, method, routePath, body] of cases) {

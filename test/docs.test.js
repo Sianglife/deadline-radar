@@ -119,9 +119,9 @@ test('documented validation and authorization error examples match actual route 
         ['task', 'patch', '/', patch, 400],
         ['task', 'delete', '/', { task_id: 'bad' }, 400],
         ['task', 'delete', '/', { task_id: String(new ObjectId()) }, 404],
-        ['preference', 'post', '/countdown/', { new_countdown: -1 }, 400],
+        ['preference', 'post', '/countdown/', { new_countdown: -1, expected_user_email: alice }, 400],
         ['preference', 'post', '/name/', { new_name: '' }, 400],
-        ['preference', 'post', '/name/', { new_name: 'Name' }, 404, loggedIn('missing@example.com')],
+        ['preference', 'post', '/name/', { new_name: 'Name', expected_user_email: 'missing@example.com'}, 404, loggedIn('missing@example.com')],
     ];
     const mounts = { user: '', course: '/course', task: '/task', preference: '/prefer' };
     for (const [name, method, route, body, status, session, headers = { Origin: 'http://localhost:3000' }] of cases) {
@@ -214,7 +214,7 @@ test('documented form requests support signup, login and numeric string preferen
     assert.equal(login.status, 200);
     const cookie = login.headers.get('set-cookie').split(';')[0];
     await login.text();
-    const preference = await fetch(`${client.base}/prefer/countdown/`, { method: 'POST', headers: { Cookie: cookie }, body: new URLSearchParams({ new_countdown: ' 5 ' }), signal: AbortSignal.timeout(5000) });
+    const preference = await fetch(`${client.base}/prefer/countdown/`, { method: 'POST', headers: { Cookie: cookie }, body: new URLSearchParams({new_countdown: ' 5 ', expected_user_email: alice}), signal: AbortSignal.timeout(5000) });
     assert.equal(preference.status, 200);
     await preference.text();
     assert.equal(h.db.rows('users')[0].preference, 5);

@@ -90,8 +90,8 @@ test('HTTP requests can create, update, list and delete a course and its tasks u
     assert.equal((await client.request('/task/')).body.tasks[0].title, 'Updated');
     assert.equal((await client.request('/course/', { method: 'PATCH', body: { course_id, course_name: 'Renamed' } })).status, 200);
     assert.equal((await client.request('/course/')).body.courses[0].name, 'Renamed');
-    assert.equal((await client.request('/prefer/name/', { method: 'POST', body: { new_name: 'Renamed user' } })).status, 200);
-    assert.equal((await client.request('/prefer/countdown/', { method: 'POST', body: { new_countdown: 0 } })).status, 200);
+    assert.equal((await client.request('/prefer/name/', { method: 'POST', body: { new_name: 'Renamed user', expected_user_email: alice } })).status, 200);
+    assert.equal((await client.request('/prefer/countdown/', { method: 'POST', body: { new_countdown: 0 , expected_user_email: alice } })).status, 200);
     const user = (await client.request('/user')).body.userData;
     assert.equal(user.name, 'Renamed user');
     assert.equal(user.preference, 0);

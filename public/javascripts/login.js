@@ -36,6 +36,16 @@ loginForm.addEventListener('submit', async function(event){
             return;
         }
 
+        if (typeof BroadcastChannel !== 'undefined') {
+            const loginChannel = new BroadcastChannel('deadline-radar-account');
+
+            loginChannel.postMessage({
+                type: 'account-changed'
+            });
+
+            loginChannel.close();
+        }
+
         window.location.href = 'index.html';
     }
     catch(error){

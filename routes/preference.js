@@ -25,6 +25,14 @@ router.post('/countdown/', auth, async (req, res) => {
         });
     }
 
+    const expectedUserEmail = body.expected_user_email;
+
+    if(typeof expectedUserEmail !== 'string' || expectedUserEmail !== req.session.userId){
+        return res.status(409).json({
+            message: 'account changed, please reload'
+        });
+    }
+
     try {
         const users = client.db(mongo_db_name).collection('users');
         const result = await users.updateOne({
@@ -62,6 +70,13 @@ router.post('/name/', auth, async (req, res) => {
     if (typeof new_name !== 'string' || !new_name.trim()) {
         return res.status(400).json({
             message: 'invalid new_name'
+        });
+    }
+
+    const expectedUserEmail = body.expected_user_email;
+    if (typeof expectedUserEmail !== 'string' || expectedUserEmail !== req.session.userId) {
+        return res.status(409).json({
+            message: 'account changed, please reload'
         });
     }
 

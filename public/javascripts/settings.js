@@ -2,6 +2,19 @@ let userDataLoaded = false;
 let isSavingProfile = false;
 let originalUserName = '';
 let originalReminderDays = 0;
+let originalUserEmail = '';
+let accountSessionValid = true;
+const accountChannel = typeof BroadcastChannel !== 'undefined'
+    ? new BroadcastChannel('deadline-radar-account')
+    : null;
+
+if (accountChannel) {
+    accountChannel.addEventListener('message', (event) => {
+        if (event.data?.type === 'account-changed') {
+            invalidateSettingsForAccountChange();
+        }
+    });
+}
 
 const userNameInput = document.getElementById('userName');
 const reminderDaysInput = document.getElementById('reminderDays');
@@ -9,6 +22,17 @@ const saveProfileButton = document.getElementById('saveProfileButton');
 const retryUserDataButton = document.getElementById('retryUserDataButton');
 const userNameStatus = document.getElementById('userNameStatus');
 const reminderDaysStatus = document.getElementById('reminderDaysStatus');
+
+function invalidateSettingsForAccountChange() {
+    accountSessionValid = false;
+    userDataLoaded = false;
+
+    userNameInput.disabled = true;
+    reminderDaysInput.disabled = true;
+    saveProfileButton.disabled = true;
+
+    alert('登入帳號已變更，請重新載入設定頁面');
+}
 
 function setProfileStatus(field, message) {
     const statusElement = field === 'name'
@@ -37,10 +61,18 @@ async function verifyProfileData() {
         throw new Error('使用者資料格式錯誤');
     }
 
+    if (result.userData.email !== originalUserEmail) {
+        invalidateSettingsForAccountChange();
+        throw new Error('登入帳號已變更');
+    }
+
     return result.userData;
 }
 
 async function saveProfileField(field, value, endpoint, body) {
+    if (!accountSessionValid) {
+        return;
+    }
     try {
         const response = await fetch(endpoint, {
             method: 'POST',
@@ -50,6 +82,12 @@ async function saveProfileField(field, value, endpoint, body) {
             credentials: 'include',
             body: JSON.stringify(body)
         });
+
+        if (response.status === 409) {
+            invalidateSettingsForAccountChange();
+            setProfileStatus(field, '帳號已變更，請重新載入');
+            return;
+        }
 
         if (response.ok) {
             if (field === 'name') {
@@ -91,7 +129,9 @@ async function saveProfileField(field, value, endpoint, body) {
         }
     } catch (error) {
         console.error('確認儲存結果失敗：', error);
-        setProfileStatus(field, '儲存結果尚未確認，請重試');
+        if (accountSessionValid) {
+            setProfileStatus(field, '儲存結果尚未確認，請重試');
+        }
     }
 }
 
@@ -126,6 +166,8 @@ async function loadUserData() {
         }
 
         const userData = result.userData;
+        originalUserEmail = userData.email;
+        accountSessionValid = true;
 
         document.getElementById('userName').value = userData.name;
         document.getElementById('userEmail').value = userData.email;
@@ -411,8 +453,8 @@ addCourseButton.addEventListener('click', async function(){
 
 
 saveProfileButton.addEventListener('click', async function() {
-    if (!userDataLoaded) {
-        alert('個人資料尚未載入完成，請稍後再試');
+    if (!userDataLoaded || !accountSessionValid) {
+        alert('個人資料尚未載入完成，或登入帳號已變更，請重新載入頁面');
         return;
     }
 
@@ -451,7 +493,7 @@ saveProfileButton.addEventListener('click', async function() {
                 'name',
                 userName,
                 '/prefer/name/',
-                { new_name: userName }
+                { new_name: userName, expected_user_email: originalUserEmail }
             );
         }
 
@@ -460,12 +502,12 @@ saveProfileButton.addEventListener('click', async function() {
                 'reminder',
                 reminderDaysNumber,
                 '/prefer/countdown/',
-                { new_countdown: reminderDaysNumber }
+                { new_countdown: reminderDaysNumber, expected_user_email: originalUserEmail }
             );
         }
     } finally {
         isSavingProfile = false;
-        saveProfileButton.disabled = false;
+        saveProfileButton.disabled = !accountSessionValid || !userDataLoaded;
     }
 });
 

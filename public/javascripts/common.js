@@ -14,6 +14,15 @@ if (logoutButton) {
                 return;
             }
 
+            if (typeof BroadcastChannel !== 'undefined') {
+                const logoutChannel = new BroadcastChannel('deadline-radar-account');
+
+                logoutChannel.postMessage({
+                    type: 'account-changed'
+                });
+
+                logoutChannel.close();
+            }
             alert('登出成功！');
             window.location.href = 'login.html';
 
