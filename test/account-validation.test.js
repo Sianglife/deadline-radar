@@ -82,17 +82,21 @@ function frontend(page) {
 
 async function assertSuccessfulSubmission(form, page, values) {
     const alerts = await form.submit(values);
+    assert.equal(form.requests.length, 1);
+    const [{ url, options }] = form.requests;
+    assert.equal(url, `/${page}/`);
+    assert.equal(options.method, 'POST');
+    const body = JSON.parse(options.body);
+    const email = values.email.trim();
+
     if (page === 'signup') {
+        assert.equal(body.email, email);
         assert.deepEqual(alerts, ['註冊成功！請登入帳號']);
         return;
     }
 
-    assert.equal(form.requests.length, 1);
-    const [{ url, options }] = form.requests;
-    assert.equal(url, '/login/');
-    assert.equal(options.method, 'POST');
-    assert.deepEqual(JSON.parse(options.body), {
-        email: values.email.trim(),
+    assert.deepEqual(body, {
+        email,
         password: values.password,
     });
     assert.equal(form.location.href, 'index.html');
@@ -110,18 +114,28 @@ for (const route of ['/signup/', '/login/']) {
     });
 }
 
+test('signup accepts basic email syntax and reminder boundary 7 without verifying mailbox ownership', async () => {
+    const h = fixture();
+    for (const [index, email] of validEmails.entries()) {
+        const response = await h.request('user', 'post', '/signup/', { ...signup, email: ' ' + email + ' ', preference: index === 0 ? 7 : ' 7 ' }, {});
+        assert.equal(response.statusCode, 200, email);
+        const user = h.db.rows('users').at(-1);
+        assert.equal(user.email, email);
+        assert.equal(user.preference, 7);
+    }
+});
+
 for (const page of ['signup', 'login']) {
     const values = { name: 'Alice', email: alice, password: 'example-password', reminderDays: '3' };
-    test(page + ' rejects malformed emails using the shared server rule', async () => {
+    test(page + ' validates email addresses using the shared server rule', async () => {
         const form = frontend(page);
         for (const email of invalidEmails) {
             assert.equal(accountValidation.isValidEmail(email), false);
             assert.match((await form.submit({ ...values, email }))[0], /電子郵件/, email);
         }
         for (const email of validEmails) {
-        for (const password of ['a'.repeat(72), '中'.repeat(24), '😀'.repeat(18), ' padded password ']) {
-            await assertSuccessfulSubmission(form, page, { ...values, password });
-        }
+            assert.equal(accountValidation.isValidEmail(email), true);
+            await assertSuccessfulSubmission(form, page, { ...values, email: ' ' + email + ' ' });
         }
     });
     test(page + ' checks UTF-8 bytes and rejects whitespace-only passwords without stripping password spaces', async () => {
