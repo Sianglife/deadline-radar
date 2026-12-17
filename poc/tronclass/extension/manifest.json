@@ -1,8 +1,8 @@
 
 {
     "manifest_version": 3,
-    "name": "Deadline Radar - TronClass PoC",
-    "version": "0.4.0",
+    "name": "Deadline Radar - Tronclass Import",
+    "version": "1.0.0",
     "permissions": [
         "activeTab",
         "scripting"

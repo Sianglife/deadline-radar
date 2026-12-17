@@ -1,5 +1,5 @@
 
-# TronClass Import PoC
+# Deadline Radar - Tronclass Import
 
 此資料夾為 Deadline Radar 的 TronClass 待辦資料匯入概念驗證。
 
@@ -7,9 +7,9 @@
 可透過 Chrome Extension 取得待辦資料，
 並將作業清單傳入 Deadline Radar 的匯入預覽頁。
 
-## v0.4.0 課名核對
+## v1.0.0 課名核對
 
-在 `chrome://extensions` 重新載入下方對應的資料夾，確認版本為 0.4.0。兩版使用相同的課名規則，請一次只操作一版。先前兩版已驗證的預覽交接不代表新版課程查詢已通過實機測試。
+在 `chrome://extensions` 重新載入下方對應的資料夾，確認版本為 1.0.0。兩版使用相同的課名規則，請一次只操作一版。先前兩版已驗證的預覽交接不代表新版課程查詢已通過實機測試。
 
 1. 在已登入的海大 TronClass 分頁點「取得待辦事項」，保持彈出視窗開啟。先讀作業，再依課程 ID 分頁查詢並補查缺漏課程。
 2. 核對「資料庫系統（115-1 資工3B）」等課名。同批仍同名時會附上 `#課程ID`。查不到完整資訊時，作業會保留，傳送按鈕會停用。
@@ -46,7 +46,7 @@
 2. 在專案根目錄執行 `npm start`，確認 [匯入預覽頁](http://localhost:3000/import.html) 可開啟。
 3. 開啟 Chrome 的 `chrome://extensions/`。
 4. 啟用開發人員模式。
-5. 載入未封裝項目，選擇 `extension-localhost/` 資料夾；擴充功能名稱含有 localhost，方便辨識；若已安裝舊版，請重新載入並確認 localhost:3000 的存取權限。
+5. 載入未封裝項目，選擇 `extension-localhost/` 資料夾。若已安裝舊版，請重新載入並確認 localhost:3000 的存取權限。
 6. 登入海大 TronClass。
 7. 開啟擴充功能並點擊「取得待辦事項」。
 8. 點擊「匯入 Deadline Radar」。
