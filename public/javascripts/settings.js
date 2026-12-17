@@ -11,7 +11,7 @@ const accountChannel = typeof BroadcastChannel !== 'undefined'
 if (accountChannel) {
     accountChannel.addEventListener('message', (event) => {
         if (event.data?.type === 'account-changed') {
-            invalidateSettingsForAccountChange();
+            invalidateSettings();
         }
     });
 }
@@ -23,7 +23,7 @@ const retryUserDataButton = document.getElementById('retryUserDataButton');
 const userNameStatus = document.getElementById('userNameStatus');
 const reminderDaysStatus = document.getElementById('reminderDaysStatus');
 
-function invalidateSettingsForAccountChange() {
+function invalidateSettings({ loginRequired = false } = {}) {
     if (!accountSessionValid) return;
     accountSessionValid = false;
     retryUserDataButton.hidden = true;
@@ -31,6 +31,11 @@ function invalidateSettingsForAccountChange() {
     userNameInput.value = '';
     document.getElementById('userEmail').value = '';
     reminderDaysInput.value = '';
+    userNameStatus.textContent = '';
+    reminderDaysStatus.textContent = '';
+    originalUserName = '';
+    originalUserEmail = '';
+    originalReminderDays = 0;
     userDataLoaded = false;
     coursesLoaded = false;
     courseRequestVersion++;
@@ -42,11 +47,25 @@ function invalidateSettingsForAccountChange() {
     newCourseName.disabled = true;
     addCourseButton.disabled = true;
     retryCoursesButton.disabled = true;
+    retryCoursesButton.hidden = true;
 
     newCourseName.value = '';
     courseList.replaceChildren();
 
+    if (loginRequired) {
+        alert('登入已過期，請重新登入');
+        window.location.href = 'login.html';
+        return;
+    }
+
     alert('登入帳號已變更，請重新載入頁面');
+}
+
+function hasActiveSettingsSession(response) {
+    if (response.status === 401 || response.status === 403) {
+        invalidateSettings({ loginRequired: true });
+    }
+    return accountSessionValid;
 }
 
 function setProfileStatus(field, message) {
@@ -63,6 +82,8 @@ async function verifyProfileData() {
         credentials: 'include'
     });
 
+    if (!hasActiveSettingsSession(response)) return null;
+
     if (!response.ok) {
         throw new Error('無法確認個人資料');
     }
@@ -72,13 +93,15 @@ async function verifyProfileData() {
         ? await response.json()
         : {};
 
+    if (!accountSessionValid) return null;
+
     if (!result.userData) {
         throw new Error('使用者資料格式錯誤');
     }
 
     if (result.userData.email !== originalUserEmail) {
-        invalidateSettingsForAccountChange();
-        throw new Error('登入帳號已變更');
+        invalidateSettings();
+        return null;
     }
 
     return result.userData;
@@ -98,8 +121,10 @@ async function saveProfileField(field, value, endpoint, body) {
             body: JSON.stringify(body)
         });
 
+        if (!hasActiveSettingsSession(response)) return;
+
         if (response.status === 409) {
-            invalidateSettingsForAccountChange();
+            invalidateSettings();
             setProfileStatus(field, '帳號已變更，請重新載入');
             return;
         }
@@ -118,9 +143,10 @@ async function saveProfileField(field, value, endpoint, body) {
         console.error(`${field} 儲存請求發生錯誤：`, error);
     }
 
-
+    if (!accountSessionValid) return;
     try {
         const userData = await verifyProfileData();
+        if (!userData) return;
         const actualValue = field === 'name'
             ? userData.name
             : Number(userData.preference);
@@ -164,14 +190,8 @@ async function loadUserData() {
             credentials: 'include'
         });
 
-        if (!accountSessionValid) return;
+        if (!hasActiveSettingsSession(response)) return;
         if (!response.ok) {
-            if(response.status === 401 || response.status === 403){
-                alert('無法取得使用者資料，請重新登入');
-                window.location.href = 'login.html';
-                return;
-            }
-
             throw new Error(`取的使用者資料失敗，HTTP ${response.status}`);
         }
 
@@ -236,10 +256,12 @@ async function requestCourses(options) {
         ...options,
         headers: { ...options.headers, 'X-Expected-User-Email': originalUserEmail }
     });
-    if (response.status === 409 || response.status === 403) {
-        invalidateSettingsForAccountChange();
+    if (!hasActiveSettingsSession(response)) return null;
+    if (response.status === 409) {
+        invalidateSettings();
+        return null;
     }
-    return accountSessionValid ? response : null;
+    return response;
 }
 
 function addCourseToList(courseName, courseId) {
@@ -495,6 +517,8 @@ addCourseButton.addEventListener('click', async function() {
             })
         });
 
+        if (!hasActiveSettingsSession(response)) return;
+
         const contentType = response.headers.get('content-type') || '';
         const result = contentType.includes('application/json')
             ? await response.json()
@@ -509,7 +533,7 @@ addCourseButton.addEventListener('click', async function() {
         }
 
         if (response.status === 409) {
-            invalidateSettingsForAccountChange();
+            invalidateSettings();
             return;
         }
 

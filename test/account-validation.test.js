@@ -13,7 +13,7 @@ const invalidEmails = ['not-an-email', '@example.com', 'student@', 'student@@exa
 const signup = { email: alice, name: 'Alice', password: 'example-password', preference: 3 };
 
 // Load the actual scripts in their HTML order with browser APIs stubbed.
-function frontend(page, courseStatus = 200) {
+function frontend(page, responseStatus = () => 200) {
     const html = fs.readFileSync(path.join(__dirname, '../public', page + '.html'), 'utf8');
     const elements = new Map();
     const alerts = [];
@@ -41,6 +41,9 @@ function frontend(page, courseStatus = 200) {
             replaceChildren(...children) {
                 this.children = children;
             },
+            querySelectorAll() {
+                return this.children.map(child => child.children[0]);
+            },
             addEventListener(event, callback) { this.listeners[event] = callback; },
             setAttribute(name, value) { this.attributes[name] = value; },
             removeAttribute(name) { delete this.attributes[name]; },
@@ -56,9 +59,10 @@ function frontend(page, courseStatus = 200) {
         console: { error() {} },
         async fetch(url, options) {
             requests.push({ url, options });
+            const status = responseStatus(url, options);
             return {
-                status: url === '/course/' ? courseStatus : 200,
-                ok: url !== '/course/' || courseStatus === 200,
+                status,
+                ok: status >= 200 && status < 300,
                 headers: { get: () => 'application/json' },
                 async json() {
                     if (url === '/user') {
@@ -268,7 +272,7 @@ test('an account change during initial user fetch cannot reactivate settings', a
 });
 
 test('course account conflict locks settings even without an account broadcast', async () => {
-    const form = frontend('settings', 409);
+    const form = frontend('settings', url => url === '/course/' ? 409 : 200);
     await new Promise(resolve => setImmediate(resolve));
 
     const request = form.requests.find(request => request.url === '/course/');
@@ -277,4 +281,55 @@ test('course account conflict locks settings even without an account broadcast',
     assert.equal(form.element('saveProfileButton').disabled, true);
     assert.equal(form.element('addCourseButton').disabled, true);
     assert.equal(form.element('retryCoursesButton').disabled, true);
+});
+
+function assertSettingsRequireLogin(form) {
+    assert.equal(form.location.href, 'login.html');
+    for (const id of ['userName', 'userEmail', 'reminderDays', 'newCourseName']) {
+        assert.equal(form.element(id).value, '', id);
+    }
+    for (const id of ['userName', 'reminderDays', 'saveProfileButton', 'retryUserDataButton',
+        'newCourseName', 'addCourseButton', 'retryCoursesButton']) {
+        assert.equal(form.element(id).disabled, true, id);
+    }
+    assert.equal(form.element('userNameStatus').textContent, '');
+    assert.equal(form.element('reminderDaysStatus').textContent, '');
+    assert.equal(form.element('courseList').children.length, 0);
+}
+
+test('an expired session stops profile saves without verifying or saving another field', async () => {
+    const form = frontend('settings', url => url === '/prefer/name/' ? 403 : 200);
+    const alerts = await form.submit({ userName: 'New name', reminderDays: '5' });
+
+    assert.deepEqual(form.requests.map(request => request.url), ['/prefer/name/']);
+    assert.deepEqual(alerts, ['登入已過期，請重新登入']);
+    assertSettingsRequireLogin(form);
+});
+
+test('an expired session during profile verification clears settings and prompts login', async () => {
+    let saveAttempted = false;
+    const form = frontend('settings', url => {
+        if (url === '/prefer/countdown/') {
+            saveAttempted = true;
+            return 500;
+        }
+        return url === '/user' && saveAttempted ? 403 : 200;
+    });
+    const alerts = await form.submit({ userName: 'Alice', reminderDays: '5' });
+
+    assert.deepEqual(form.requests.map(request => request.url), ['/prefer/countdown/', '/user']);
+    assert.deepEqual(alerts, ['登入已過期，請重新登入']);
+    assertSettingsRequireLogin(form);
+});
+
+test('an expired session on course creation clears settings and prompts login', async () => {
+    const form = frontend('settings', url => url === '/course/new/' ? 403 : 200);
+    await new Promise(resolve => setImmediate(resolve));
+    form.element('courseList').children.push({ children: [{ textContent: 'Physics' }] });
+    form.element('newCourseName').value = 'Chemistry';
+
+    await form.element('addCourseButton').listeners.click();
+
+    assert.deepEqual(form.requests.map(request => request.url), ['/user', '/course/', '/course/new/']);
+    assertSettingsRequireLogin(form);
 });
