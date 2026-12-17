@@ -69,6 +69,14 @@ if (!frontendOnly) {
 
     next();
   });
+
+  app.get('/login.html', (req, res, next) => {
+    if (req.session?.isLogin === true) {
+      return res.redirect('/');
+    }
+
+    next();
+  });
 }
 
 app.get('/index.html', (req, res) => {

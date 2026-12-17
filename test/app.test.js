@@ -112,6 +112,9 @@ test('unauthenticated homepage requests redirect through the canonical URL to lo
 
     assert.equal(response.status, 302);
     assert.equal(response.headers.get('location'), '/login.html');
+
+    const loginPage = await client.request('/login.html', { redirect: 'manual' });
+    assert.equal(loginPage.status, 200);
 });
 
 test('authenticated homepage requests serve the homepage', async t => {
@@ -134,6 +137,10 @@ test('authenticated homepage requests serve the homepage', async t => {
     });
 
     assert.equal(login.status, 200);
+
+    const loginPage = await client.request('/login.html', { redirect: 'manual' });
+    assert.equal(loginPage.status, 302);
+    assert.equal(loginPage.headers.get('location'), '/');
 
     const response = await client.request('/index.html');
 
