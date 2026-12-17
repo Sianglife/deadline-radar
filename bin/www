@@ -7,14 +7,9 @@
 var app = require('../app');
 var debug = require('debug')('deadline-radar:server');
 var http = require('http');
-var frontendOnly = app.get('frontendOnly');
-var client, mongo_db_name, sessionStore;
-var ensureTronclassIndexes;
-if (!frontendOnly) {
-  ({ client, mongo_db_name } = require('../lib/db'));
-  sessionStore = require('../lib/session-store');
-  ({ ensureTronclassIndexes } = require('../lib/tronclass-import'));
-}
+var { client, mongo_db_name } = require('../lib/db');
+var sessionStore = require('../lib/session-store');
+var { ensureTronclassIndexes } = require('../lib/tronclass-import');
 
 /**
  * Get port from environment and store in Express.
@@ -37,17 +32,14 @@ server.on('error', onError);
 server.on('listening', onListening);
 
 var shuttingDown = false;
-var startupTasks = [];
-if (!frontendOnly) {
-  var databaseReady = client.connect().then(async () => {
-    var db = client.db(mongo_db_name);
-    await db
-      .collection('users')
-      .createIndex({ email: 1 }, { unique: true });
-    await ensureTronclassIndexes(db);
-  });
-  startupTasks = [databaseReady, sessionStore.waitUntilReady()];
-}
+var databaseReady = client.connect().then(async () => {
+  var db = client.db(mongo_db_name);
+  await db
+    .collection('users')
+    .createIndex({ email: 1 }, { unique: true });
+  await ensureTronclassIndexes(db);
+});
+var startupTasks = [databaseReady, sessionStore.waitUntilReady()];
 var startupPromise = Promise.all(startupTasks);
 
 process.on('SIGINT', shutdown);
@@ -96,7 +88,6 @@ async function shutdown(exitCode) {
         { name: 'MongoDB client', close: () => client.close() },
         { name: 'session store client', close: () => sessionStore.close() },
       ];
-      if (frontendOnly) closeTasks = [];
       var results = await Promise.allSettled(closeTasks.map(task => Promise.resolve().then(task.close)));
       results.forEach((result, index) => {
         if (result.status === 'rejected') {
@@ -166,9 +157,6 @@ function onError(error) {
  */
 
 function onListening() {
-  console.log(frontendOnly
-    ? 'Mode: frontend-only (local API, Session and MongoDB disabled)'
-    : 'Mode: full-stack');
   var addr = server.address();
   var bind = typeof addr === 'string'
     ? 'pipe ' + addr
