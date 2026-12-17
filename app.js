@@ -57,6 +57,27 @@ app.use('/import', importRouter);
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
+
+app.get('/', (req, res, next) => {
+  if (req.session?.isLogin !== true) {
+    return res.redirect('/login.html');
+  }
+
+  next();
+});
+
+app.get('/login.html', (req, res, next) => {
+  if (req.session?.isLogin === true) {
+    return res.redirect('/');
+  }
+
+  next();
+});
+
+app.get('/index.html', (req, res) => {
+  res.redirect('/');
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.use('/task', taskRouter);

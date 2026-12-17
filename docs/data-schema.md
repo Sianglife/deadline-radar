@@ -407,6 +407,8 @@ MongoDB 的 BSON Date 以 UTC 時間為基準儲存，前端顯示時再轉換�
 
 `owner` 由後端依登入 Session 取得，不應直接信任前端傳入的使用者識別資訊。`_taskRevision` 由後端內部維護，不作為前端輸入欄位。
 
+修改名稱或提醒設定時，請另外傳入 `GET /user` 回傳的 `userData.email` 作為 `expected_user_email`。後端會在寫入前比對目前的登入帳號，缺漏或比對失敗時回傳 `409`。
+
 本節僅記錄與資料庫欄位相關的轉換方式，完整 API Request、Response 及 HTTP Status Code 由 backend 的 `docs/openapi/` 維護。
 
 部署環境提供以下 API 文件：

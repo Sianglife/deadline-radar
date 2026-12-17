@@ -1,6 +1,6 @@
 const signupForm = document.getElementById('signupForm');
 
-signupForm.addEventListener('submit', function(event) {
+signupForm.addEventListener('submit', async function(event) {
     event.preventDefault();
 
     const name = document.getElementById('name').value.trim();
@@ -32,5 +32,28 @@ signupForm.addEventListener('submit', function(event) {
         preference: reminderDays
     };
 
-    alert("待完成");
+    try{
+        const response = await fetch('/signup/',{
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(data)
+        });
+
+        const contentType = response.headers.get('content-type') || '';
+        const result = contentType.includes('application/json') ? await response.json() :{};
+
+        if(!response.ok){
+            alert(result.message || '註冊失敗，請檢查輸入資料');
+            return;
+        }
+
+        alert('註冊成功！請登入帳號');
+        window.location.href = 'login.html';
+    }
+    catch(error){
+        console.error('註冊錯誤:', error);
+        alert('目前無法連線到伺服器，請稍後再試');
+    }
 });

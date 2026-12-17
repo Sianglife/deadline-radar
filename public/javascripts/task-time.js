@@ -26,7 +26,7 @@ const taskTime = (() => {
     }
 
     function format(endTime) {
-        return toInput(endTime).replace('T', ' ').replaceAll('-', '/');
+        return toInput(endTime).slice(0, 16).replace('T', ' ').replaceAll('-', '/');
     }
 
     function remainingDays(endTime, now = new Date()) {

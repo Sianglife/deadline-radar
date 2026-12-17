@@ -16,7 +16,7 @@ test('Taiwan form input includes seconds and +08:00 and round-trips UTC API valu
         assert.equal(parseDeadline(endTime).toISOString(), utc);
         assert.equal(new Date(taskTime.toEndTime(taskTime.toInput(utc))).toISOString(), utc);
     }
-    assert.equal(taskTime.format('2026-12-31T16:15:00Z'), '2027/01/01 00:15:00');
+    assert.equal(taskTime.format('2026-12-31T16:15:00Z'), '2027/01/01 00:15');
 });
 
 test('impossible dates and malformed local input fail before a request is made', () => {

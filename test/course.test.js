@@ -12,7 +12,12 @@ function seeded() {
 
 test('course creation trims its name and uses the session owner and timestamps', async () => {
     const h = fixture();
-    const res = await h.request('course', 'post', '/new/', { course_name: ' Course ', owner: bob, createAt: 'forged' });
+    const res = await h.request('course', 'post', '/new/', {
+        course_name: ' Course ',
+        expected_user_email: alice,
+        owner: bob,
+        createAt: 'forged'
+    });
     assert.equal(res.statusCode, 200);
     const row = h.db.rows('courses')[0];
     assert.equal(res.body.course_id, String(row._id));
@@ -20,6 +25,24 @@ test('course creation trims its name and uses the session owner and timestamps',
     assert.equal(row.owner, alice);
     assert.ok(Number.isFinite(row.createAt.getTime()));
     assert.equal(row.updateAt, null);
+});
+
+test('course creation rejects missing or mismatched expected account', async () => {
+    const h = fixture();
+
+    const missingEmail = await h.request('course', 'post', '/new/', {
+        course_name: 'Course'
+    });
+
+    assert.equal(missingEmail.statusCode, 409);
+
+    const mismatchedEmail = await h.request('course', 'post', '/new/', {
+        course_name: 'Course',
+        expected_user_email: bob
+    });
+
+    assert.equal(mismatchedEmail.statusCode, 409);
+    assert.equal(h.db.rows('courses').length, 0);
 });
 
 test('course lists contain only the current owner, including empty lists', async () => {
@@ -97,3 +120,17 @@ for (const [name, operation] of [['tasks', 'deleteMany'], ['transaction', 'commi
         assert.equal(h.db.stats.ended, 2);
     });
 }
+
+test('stale settings cannot list, rename or delete courses owned by the new session', async () => {
+    const { h, foreign } = seeded();
+    const headers = { 'X-Expected-User-Email': alice };
+    const body = { course_id: String(foreign), course_name: 'Changed' };
+    for (const method of ['get', 'patch', 'delete']) {
+        const res = await h.request('course', method, '/', method === 'get' ? undefined : body, loggedIn(bob), headers);
+        assert.equal(res.statusCode, 409, method);
+        assert.equal(res.body.courses, undefined);
+    }
+    assert.equal(h.db.rows('tasks').length, 4);
+    const res = await h.request('course', 'get', '/', undefined, loggedIn(bob), { 'X-Expected-User-Email': bob });
+    assert.deepEqual(res.body.courses.map(course => course.name), ['Foreign']);
+});

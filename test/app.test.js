@@ -88,7 +88,7 @@ test('HTTP requests can create, update, list and delete a course and its tasks u
     const identity = { email: alice, password: 'example-password' };
     assert.equal((await client.request('/signup/', { method: 'POST', body: { ...identity, name: 'Alice', preference: 3 } })).status, 200);
     assert.equal((await client.request('/login/', { method: 'POST', headers: originHeaders, body: identity })).status, 200);
-    const course = await client.request('/course/new/', { method: 'POST', body: { course_name: 'Course' } });
+    const course = await client.request('/course/new/', { method: 'POST', body: {course_name: 'Course', expected_user_email: alice} });
     assert.equal(course.status, 200);
     const course_id = course.body.course_id;
     const task = await client.request('/task/add', { method: 'POST', body: { course_id, title: 'Task', type: 'homework', endTime: '2026-12-14T23:59:00+08:00' } });
@@ -97,12 +97,61 @@ test('HTTP requests can create, update, list and delete a course and its tasks u
     assert.equal((await client.request('/task/')).body.tasks[0].title, 'Updated');
     assert.equal((await client.request('/course/', { method: 'PATCH', body: { course_id, course_name: 'Renamed' } })).status, 200);
     assert.equal((await client.request('/course/')).body.courses[0].name, 'Renamed');
-    assert.equal((await client.request('/prefer/name/', { method: 'POST', body: { new_name: 'Renamed user' } })).status, 200);
-    assert.equal((await client.request('/prefer/countdown/', { method: 'POST', body: { new_countdown: 0 } })).status, 200);
+    assert.equal((await client.request('/prefer/name/', { method: 'POST', body: { new_name: 'Renamed user', expected_user_email: alice } })).status, 200);
+    assert.equal((await client.request('/prefer/countdown/', { method: 'POST', body: { new_countdown: 0 , expected_user_email: alice } })).status, 200);
     const user = (await client.request('/user')).body.userData;
     assert.equal(user.name, 'Renamed user');
     assert.equal(user.preference, 0);
     assert.equal((await client.request('/course/', { method: 'DELETE', body: { course_id } })).status, 200);
     assert.deepEqual((await client.request('/task/')).body.tasks, []);
     assert.deepEqual((await client.request('/course/')).body.courses, []);
+});
+
+test('unauthenticated homepage requests redirect through the canonical URL to login', async t => {
+    const h = fixture();
+    const client = await httpClient(t, h.app());
+
+    const index = await client.request('/index.html', { redirect: 'manual' });
+    assert.equal(index.status, 302);
+    assert.equal(index.headers.get('location'), '/');
+
+    const response = await client.request('/', { redirect: 'manual' });
+
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get('location'), '/login.html');
+
+    const loginPage = await client.request('/login.html', { redirect: 'manual' });
+    assert.equal(loginPage.status, 200);
+});
+
+test('authenticated homepage requests serve the homepage', async t => {
+    const h = fixture();
+    const client = await httpClient(t, h.app());
+    const identity = { email: alice, password: 'example-password' };
+    const passwdHash = await bcrypt.hash(identity.password, 4);
+
+    h.db.rows('users').push({
+        email: alice,
+        passwdHash,
+        name: 'Alice',
+        preference: 3,
+    });
+
+    const login = await client.request('/login/', {
+        method: 'POST',
+        headers: originHeaders,
+        body: identity,
+    });
+
+    assert.equal(login.status, 200);
+
+    const loginPage = await client.request('/login.html', { redirect: 'manual' });
+    assert.equal(loginPage.status, 302);
+    assert.equal(loginPage.headers.get('location'), '/');
+
+    const response = await client.request('/index.html');
+
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /text\/html/);
+    assert.match(response.text, /Deadline Radar/);
 });

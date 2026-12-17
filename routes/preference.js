@@ -4,7 +4,7 @@ var router = express.Router();
 
 const { mongo_db_name, client } = require('../lib/db');
 
-// Fields: new_countdown
+// Fields: new_countdown, expected_user_email
 router.post('/countdown/', auth, async (req, res) => {
     const body = req.body ?? {};
     const new_countdown = body.new_countdown;
@@ -22,6 +22,14 @@ router.post('/countdown/', auth, async (req, res) => {
     if (!Number.isSafeInteger(countdown) || countdown < 0 || countdown > 7) {
         return res.status(400).json({
             message: 'invalid new_countdown'
+        });
+    }
+
+    const expectedUserEmail = body.expected_user_email;
+
+    if(typeof expectedUserEmail !== 'string' || expectedUserEmail !== req.session.userId){
+        return res.status(409).json({
+            message: 'account changed, please reload'
         });
     }
 
@@ -53,7 +61,7 @@ router.post('/countdown/', auth, async (req, res) => {
     }
 });
 
-// Fields: new_name
+// Fields: new_name, expected_user_email
 router.post('/name/', auth, async (req, res) => {
     const body = req.body ?? {};
     const new_name = body.new_name;
@@ -62,6 +70,13 @@ router.post('/name/', auth, async (req, res) => {
     if (typeof new_name !== 'string' || !new_name.trim()) {
         return res.status(400).json({
             message: 'invalid new_name'
+        });
+    }
+
+    const expectedUserEmail = body.expected_user_email;
+    if (typeof expectedUserEmail !== 'string' || expectedUserEmail !== req.session.userId) {
+        return res.status(409).json({
+            message: 'account changed, please reload'
         });
     }
 
