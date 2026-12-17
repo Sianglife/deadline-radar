@@ -202,6 +202,8 @@ Render 與 localhost 的 Extension v0.4.0 均已實測成功交接 11 筆作業�
 - 人工實作 user、task API Routes，再由 LLM 協助產生其他 CRUD 端點，並由人工審核。
 - LLM 協助檢查輸入驗證及程式流程，提出 MongoDB Client 共用與 Transaction 等改善方案；組員另行查閱資料，並由 LLM 協助修改 `bin/www` 等相關實作。
 - 協助撰寫 Swagger API 規格及測試程式。
+- 協助處理未登入的 redirect handler
+- 輔助解決 merge conflict
 
 ### TronClass 整合與資料設計
 
