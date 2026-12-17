@@ -21,8 +21,18 @@
         ul {
             max-height: 240px;
             overflow: auto;
-            padding-left: 20px;
+            padding: 0;
+            list-style: none;
         }
+
+        li {
+            padding: 8px 0;
+            overflow-wrap: anywhere;
+        }
+
+        li + li { border-top: 1px solid #ddd; }
+        li strong { display: block; }
+        .course, li time { font-size: 12px; color: #555; }
     </style>
 </head>
 
@@ -31,9 +41,13 @@
 
     <button id="fetch">取得待辦事項</button>
 
-    <p id="status"></p>
+    <p id="status" role="status"></p>
     <ul id="list"></ul>
 
+    <div id="warning" hidden>
+        <p role="alert">部分課程資訊不完整，繼續匯入可能覆蓋既有課名。可重新取得待辦再試。</p>
+        <label><input id="accept" type="checkbox">我已核對課名，同意繼續傳送</label>
+    </div>
     <button id="send" disabled>
         匯入 Deadline Radar
     </button>
