@@ -99,3 +99,41 @@ test('HTTP requests can create, update, list and delete a course and its tasks u
     assert.deepEqual((await client.request('/task/')).body.tasks, []);
     assert.deepEqual((await client.request('/course/')).body.courses, []);
 });
+
+test('unauthenticated homepage requests redirect to login page', async t => {
+    const h = fixture();
+    const client = await httpClient(t, h.app());
+
+    const response = await client.request('/', { redirect: 'manual' });
+
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get('location'), '/login.html');
+});
+
+test('authenticated homepage requests serve the homepage', async t => {
+    const h = fixture();
+    const client = await httpClient(t, h.app());
+    const identity = { email: alice, password: 'example-password' };
+    const passwdHash = await bcrypt.hash(identity.password, 4);
+
+    h.db.rows('users').push({
+        email: alice,
+        passwdHash,
+        name: 'Alice',
+        preference: 3,
+    });
+
+    const login = await client.request('/login/', {
+        method: 'POST',
+        headers: originHeaders,
+        body: identity,
+    });
+
+    assert.equal(login.status, 200);
+
+    const response = await client.request('/');
+
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /text\/html/);
+    assert.match(response.text, /Deadline Radar/);
+});

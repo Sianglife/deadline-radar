@@ -61,6 +61,16 @@ if (!frontendOnly) {
 
 }
 
+if (!frontendOnly) {
+  app.get('/', (req, res, next) => {
+    if (req.session?.isLogin !== true) {
+      return res.redirect('/login.html');
+    }
+
+    next();
+  });
+}
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 // catch 404 and forward to error handler
