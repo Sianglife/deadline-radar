@@ -16,6 +16,12 @@ function requireImportSession(req, res, next) {
 }
 
 router.post('/tronclass', requireImportSession, importOrigin, express.json({ limit: MAX_BODY_BYTES }), async (req, res) => {
+    // The preview can bind the write to the account it displayed. API clients may omit the header.
+    const expectedAccount = req.headers['x-expected-user-email'];
+    if (expectedAccount !== undefined && expectedAccount !== req.session.userId) {
+        return res.status(409).json({ message: 'account changed, please reload' });
+    }
+
     try {
         const batch = validateImport(req.body);
         const result = await importTronclass(client, mongo_db_name, req.session.userId, batch);
