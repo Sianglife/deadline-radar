@@ -8,6 +8,17 @@
 
 > 本文件保留 PR #8 的設計提案內容；`feat/backend-tronclass-import` 分支已依本提案實作後端，現行契約見 [Import OpenAPI](openapi/import.yaml)，整合及測試方式見 [README](../README.md#tronclass-匯入)。已確認採用本文建議的大小／筆數限制；同批相同課程 ID 的名稱衝突整批拒絕。匯入任務仍可修改課程及類型，之後重匯可重建原來源任務。
 
+## Extension v0.4.0 課名規則
+
+下列規則適用於兩版 Extension。後文保留原始提案，現行提醒採倒數與顏色，已取消寄信及每日排程。
+
+- 以 `todos.course_id → courses.id` 對應課程。同批同 ID 取第一個有效的待辦課名，所有作業共用同一結果。課程仍以 owner、source、externalCourseId 識別，不按名稱合併。
+- 依 `academic_year_id → academic_years.id` 取得 `name`，依 `semester_id → semesters.id` 取得 `real_name`。不以啟用狀態、截止日或 ID 推測學期。年度或學期 ID 為 0、學期所屬年度矛盾時不用該期間。
+- 完整格式為「資料庫系統（115-1 資工3B）」。只將「資訊工程學系」縮為「資工」，其他系所沿用全名。系、年級、班別須齊全才顯示班別。
+- 有完整期間但缺班別時用「資料庫系統（115-1）」。無完整期間時依序使用科目代碼、完整系級班別、原名。缺漏時須在 popup 確認覆寫風險。
+- 以 200 個 Unicode code points 為上限，先縮短原名。後綴本身過長則降級並提示。截短後同批不同 ID 仍同名時附加來源 ID，例如「資料庫系統（115-1 資工3B #189684）」。跨批無法判斷其他同名課程，重匯可能改變後綴。
+- 僅替換 `course_name`。預覽頁取得六欄陣列，API 接受 `{ "items": [...] }`。補查結果不寫入額外欄位。重匯會更新既有課名，確認機制只保護本版操作，不能阻止舊版或其他客戶端覆寫。
+
 ## 1. 設計目的與範圍
 
 將 TronClass 待辦資料轉換為 Deadline Radar 既有的 `courses` 與 `tasks` 資料格式，使匯入資料可直接使用行事曆、待辦管理及 Email 提醒功能。
@@ -325,7 +336,7 @@ HTTP 200，以下為示意：
 
 - `items` 必須為陣列；建議上限 200 筆及 256 KiB（待後端確認）。
 - `id`、`course_id` 必須為正的 JavaScript safe integer；轉字串後儲存。
-- `course_name`、`title` 必須為非空字串；建議上限分別為 200、300 字元（待確認）。
+- `course_name`、`title` 必須為非空字串，現行上限分別為 200、300 個 Unicode code points。
 - `end_time` 必須為含時區的有效 ISO 8601 日期時間，不接受模糊的本地時間。
 - 不支援類型略過；支援類型的欄位驗證失敗則整批拒絕，寫入前完成驗證。
 - 不信任前端提供的 owner、MongoDB ID 或時間戳；僅白名單欄位可參與資料轉換，不直接展開任意物件到 MongoDB 查詢。

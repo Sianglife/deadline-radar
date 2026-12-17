@@ -232,7 +232,25 @@ flowchart TD
 
 ## 12. 重現方式及後續驗收
 
-原研究使用 PoC v0.2.0 的 `site/import.html` 與 port 5500。現行 v0.3.0 已將預覽頁移至 Express 的 `public/import.html`。載入 `poc/tronclass/extension/` 後，正常登入 TronClass、取得待辦並按匯入，應開啟 `https://deadline-radar-ls0q.onrender.com/import.html`。本機開發則在專案根目錄設定環境、執行 `npm start`，並載入 `poc/tronclass/extension-localhost/`，預覽頁為 `http://localhost:3000/import.html`；完整步驟見 [PoC README](../poc/tronclass/README.md)。正式環境需另外測試：
+## v0.4.0 課程識別資訊
+
+下列端點來自團隊登入後的 DevTools 觀察與局部測試。新版 Extension 的整體流程以 Mock 驗證，尚待實機驗收。所有查詢都在海大 TronClass 分頁同源執行，不讀取或轉交登入憑證。
+
+| 端點 | 已觀察資料及使用方式 |
+| --- | --- |
+| GET `/api/todos?no-intercept=true` | 從 `todo_list` 篩出 homework，依 course_id 去重查詢，保留所有作業 |
+| POST `/api/my-courses` | JSON 查詢 ongoing、recently_started，每頁 10 筆。courses 含 id、name、course_code、subject_code、academic_year_id、semester_id 及 department、grade、klass 的 id/name |
+| GET `/api/my-academic-years?fields=id,name,sort,is_active` | academic_years 依 id 取 name |
+| GET `/api/my-semesters?` | semesters 依 id 取 real_name，檢查 academic_year_id |
+| GET `/api/courses/{course_id}?fields=id,name,subject_code,academic_year,semester,grade,klass` | 團隊已測基本投影。新版另加 `department(id,name)`，此組合及巢狀回應格式尚待實測 |
+
+課程清單、年度及學期並行取得。從第 1 頁開始，找到所需 ID 即停止。防禦性兼容頂層或 pagination 下的 total_pages、page_count、pages、total_count、total、has_more，實際欄位尚待確認。無明確續頁資訊時遇短頁停止，空頁、未增加 ID 或達 50 頁也停止。ongoing 可能漏掉歷年課程，缺漏 ID 各補查一次，最多三個並行。待辦請求上限 10 秒，補充查詢單次最多 4 秒，共用 12 秒預算。
+
+請實機核對跨頁、歷年課程、單課回應是否直接提供物件或包在 course、未知系所及 ID 為 0 的資料。若資訊不足，沿用已取得的作業並要求確認，詳見[課名規則](tronclass-mapping.md)。現有 API 已實作 `POST /import/tronclass`，本分支的預覽頁僅接收資料。
+
+### 兩版預覽頁
+
+原研究使用 PoC v0.2.0 的 `site/import.html` 與 port 5500。自 v0.3.0 起使用 Express 的 `public/import.html`。v0.4.0 的 Render 版與 localhost:3000 版沿用各自的網址及權限，完整步驟見 [PoC README](../poc/tronclass/README.md)。正式環境需另外測試：
 
 - [ ] 未登入 Deadline Radar 時不得寫入資料庫
 - [ ] 同一批資料匯入兩次不重複新增
