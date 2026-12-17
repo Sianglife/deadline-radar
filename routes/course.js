@@ -6,7 +6,17 @@ const createError = require('http-errors');
 const { ObjectId } = require('mongodb');
 const { mongo_db_name, client } = require('../lib/db');
 
-router.get('/', auth, async (req, res) => {
+// Older API clients do not send this header. Settings binds each request
+// to the account that loaded the page, even when the session cookie changes.
+function checkExpectedAccount(req, res, next) {
+    const expected = req.headers['x-expected-user-email'];
+    if (expected !== undefined && expected !== req.session.userId) {
+        return res.status(409).json({ message: 'account changed, please reload' });
+    }
+    next();
+}
+
+router.get('/', auth, checkExpectedAccount, async (req, res) => {
     try {
         const courses = client.db(mongo_db_name).collection('courses');
         // The revision coordinates task writes and is not part of the public response.
@@ -26,7 +36,7 @@ router.get('/', auth, async (req, res) => {
     }
 });
 
-// Fields: course_name
+// Fields: course_name, expected_user_email
 router.post('/new/', auth, async (req, res) => {
     const body = req.body ?? {};
     const course_name = body.course_name;
@@ -67,7 +77,7 @@ router.post('/new/', auth, async (req, res) => {
 });
 
 // Fields: course_id
-router.delete('/', auth, async (req, res) => {
+router.delete('/', auth, checkExpectedAccount, async (req, res) => {
     const course_id = req.body?.course_id;
 
     // validate course_id
@@ -121,7 +131,7 @@ router.delete('/', auth, async (req, res) => {
 });
 
 // Fields: course_id, course_name
-router.patch('/', auth, async (req, res) => {
+router.patch('/', auth, checkExpectedAccount, async (req, res) => {
     const body = req.body ?? {};
     const course_id = body.course_id;
     const course_name = body.course_name;

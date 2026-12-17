@@ -24,7 +24,13 @@ const userNameStatus = document.getElementById('userNameStatus');
 const reminderDaysStatus = document.getElementById('reminderDaysStatus');
 
 function invalidateSettingsForAccountChange() {
+    if (!accountSessionValid) return;
     accountSessionValid = false;
+    retryUserDataButton.hidden = true;
+    retryUserDataButton.disabled = true;
+    userNameInput.value = '';
+    document.getElementById('userEmail').value = '';
+    reminderDaysInput.value = '';
     userDataLoaded = false;
     coursesLoaded = false;
     courseRequestVersion++;
@@ -150,6 +156,7 @@ reminderDaysInput.disabled = true;
 saveProfileButton.disabled = true;
 
 async function loadUserData() {
+    if (!accountSessionValid) return;
     try {
         retryUserDataButton.disabled = true;
         const response = await fetch('/user', {
@@ -157,6 +164,7 @@ async function loadUserData() {
             credentials: 'include'
         });
 
+        if (!accountSessionValid) return;
         if (!response.ok) {
             if(response.status === 401 || response.status === 403){
                 alert('無法取得使用者資料，請重新登入');
@@ -170,13 +178,13 @@ async function loadUserData() {
         const contentType = response.headers.get('content-type') || '';
         const result = contentType.includes('application/json') ? await response.json() : {};
 
-        if(!result.userData){
+        if (!accountSessionValid) return;
+        if (!result.userData?.email) {
             throw new Error('使用者資料格式錯誤或資料不存在');
         }
 
         const userData = result.userData;
         originalUserEmail = userData.email;
-        accountSessionValid = true;
 
         document.getElementById('userName').value = userData.name;
         document.getElementById('userEmail').value = userData.email;
@@ -192,12 +200,13 @@ async function loadUserData() {
         loadCourses();
 
     } catch (error) {
+        if (!accountSessionValid) return;
         console.error('取得使用者資料失敗：', error);
         retryUserDataButton.hidden = false;
         alert('目前無法取得使用者資料，請稍後再試');
     }
     finally {
-        retryUserDataButton.disabled = false;
+        retryUserDataButton.disabled = !accountSessionValid;
     }
 }
 
@@ -220,6 +229,19 @@ newCourseName.disabled = true;
 addCourseButton.disabled = true;
 retryCoursesButton.disabled = true;
 
+// A session cookie can change before another tab's broadcast arrives.
+async function requestCourses(options) {
+    if (!accountSessionValid || !userDataLoaded) return null;
+    const response = await fetch('/course/', {
+        ...options,
+        headers: { ...options.headers, 'X-Expected-User-Email': originalUserEmail }
+    });
+    if (response.status === 409 || response.status === 403) {
+        invalidateSettingsForAccountChange();
+    }
+    return accountSessionValid ? response : null;
+}
+
 function addCourseToList(courseName, courseId) {
     const courseItem = document.createElement('div');
     courseItem.classList.add('course-item');
@@ -235,7 +257,7 @@ function addCourseToList(courseName, courseId) {
     editButton.classList.add('editCourseButton');
 
     editButton.addEventListener('click', async function(){
-        if (editButton.disabled || deleteButton.disabled) return;
+        if (!accountSessionValid || editButton.disabled || deleteButton.disabled) return;
         const newName = prompt('請輸入新的課程名稱', courseText.textContent);
 
         if (newName === null){
@@ -262,7 +284,7 @@ function addCourseToList(courseName, courseId) {
         deleteButton.disabled = true;
 
         try{
-            const response = await fetch('/course/', {
+            const response = await requestCourses({
                 method: 'PATCH',
                 headers: {
                     'Content-Type': 'application/json'
@@ -273,10 +295,12 @@ function addCourseToList(courseName, courseId) {
                     course_name: trimmedName
                 })
             });
+            if (!response) return;
 
             const contentType = response.headers.get('content-type') || '';
             const result = contentType.includes('application/json') ? await response.json() : {};
 
+            if (!accountSessionValid) return;
             if (!response.ok) {
                 alert(result.message || '修改課程失敗');
                 return;
@@ -286,6 +310,7 @@ function addCourseToList(courseName, courseId) {
             alert('課程修改成功！');
         }
         catch (error){
+            if (!accountSessionValid) return;
             console.error('修改課程失敗：', error);
             alert('目前無法連線到伺服器，請稍後再試');
         }
@@ -300,7 +325,7 @@ function addCourseToList(courseName, courseId) {
     deleteButton.classList.add('deleteCourseButton');
 
     deleteButton.addEventListener('click', async function() {
-        if (editButton.disabled || deleteButton.disabled) return;
+        if (!accountSessionValid || editButton.disabled || deleteButton.disabled) return;
         const confirmed = confirm('確定要刪除此課程嗎？\n注意：刪除課程也會一併刪除該課程底下的所有任務');
 
         if (!confirmed){
@@ -311,7 +336,7 @@ function addCourseToList(courseName, courseId) {
         deleteButton.disabled = true;
 
         try{
-            const response = await fetch('/course/', {
+            const response = await requestCourses({
                 method: 'DELETE',
                 headers:{
                     'Content-Type': 'application/json'
@@ -321,10 +346,12 @@ function addCourseToList(courseName, courseId) {
                     course_id: courseId
                 })
             });
+            if (!response) return;
 
             const contentType = response.headers.get('content-type') || '';
             const result = contentType.includes('application/json') ? await response.json() : {};
 
+            if (!accountSessionValid) return;
             if (!response.ok){
                 alert(result.message || '刪除課程失敗');
                 return;
@@ -334,6 +361,7 @@ function addCourseToList(courseName, courseId) {
             alert('課程刪除成功！');
         }
         catch (error) {
+            if (!accountSessionValid) return;
             console.error('刪除課程失敗：', error);
             alert('目前無法連線到伺服器，請稍後再試');
         }
@@ -362,10 +390,11 @@ async function loadCourses() {
     addCourseButton.disabled = true;
 
     try {
-        const response = await fetch('/course/', {
+        const response = await requestCourses({
             method: 'GET',
             credentials: 'include'
         });
+        if (!response) return;
 
         const contentType = response.headers.get('content-type') || '';
         const result = contentType.includes('application/json')
