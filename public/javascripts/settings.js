@@ -4,13 +4,19 @@ let originalUserName = '';
 let originalReminderDays = 0;
 let originalUserEmail = '';
 let accountSessionValid = true;
+let isLoggingOut = false;
+
+window.addEventListener('deadline-radar-logout-started', () => {
+    isLoggingOut = true;
+});
+
 const accountChannel = typeof BroadcastChannel !== 'undefined'
     ? new BroadcastChannel('deadline-radar-account')
     : null;
 
 if (accountChannel) {
     accountChannel.addEventListener('message', (event) => {
-        if (event.data?.type === 'account-changed') {
+        if (event.data?.type === 'account-changed' && !isLoggingOut) {
             invalidateSettings();
         }
     });

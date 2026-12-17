@@ -14,6 +14,8 @@ if (logoutButton) {
                 return;
             }
 
+            window.dispatchEvent(new Event('deadline-radar-logout-started'));
+
             if (typeof BroadcastChannel !== 'undefined') {
                 const logoutChannel = new BroadcastChannel('deadline-radar-account');
 
