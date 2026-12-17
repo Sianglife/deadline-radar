@@ -10,6 +10,11 @@ paths:
       parameters:
         - $ref: '#/components/parameters/AccountOrigin'
         - $ref: '#/components/parameters/AccountReferer'
+        - name: X-Expected-User-Email
+          in: header
+          description: 匯入頁傳入使用者確認的帳號；其他 API 客戶端可省略。
+          schema:
+            $ref: '#/components/schemas/ExpectedUserEmail'
       requestBody:
         required: true
         description: 僅接受 JSON，解壓後最多 256 KiB、200 筆；空陣列不寫入資料庫。
@@ -90,6 +95,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Message'
               example: { message: invalid request origin }
+        '409':
+          description: 確認的帳號與目前登入帳號不符，整批不寫入資料庫。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+              example: { message: 'account changed, please reload' }
         '413':
           description: 超過 200 筆或解壓後 JSON 大於 256 KiB。
           content:
