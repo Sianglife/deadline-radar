@@ -120,3 +120,17 @@ for (const [name, operation] of [['tasks', 'deleteMany'], ['transaction', 'commi
         assert.equal(h.db.stats.ended, 2);
     });
 }
+
+test('stale settings cannot list, rename or delete courses owned by the new session', async () => {
+    const { h, foreign } = seeded();
+    const headers = { 'X-Expected-User-Email': alice };
+    const body = { course_id: String(foreign), course_name: 'Changed' };
+    for (const method of ['get', 'patch', 'delete']) {
+        const res = await h.request('course', method, '/', method === 'get' ? undefined : body, loggedIn(bob), headers);
+        assert.equal(res.statusCode, 409, method);
+        assert.equal(res.body.courses, undefined);
+    }
+    assert.equal(h.db.rows('tasks').length, 4);
+    const res = await h.request('course', 'get', '/', undefined, loggedIn(bob), { 'X-Expected-User-Email': bob });
+    assert.deepEqual(res.body.courses.map(course => course.name), ['Foreign']);
+});
