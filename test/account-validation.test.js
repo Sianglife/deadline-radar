@@ -13,7 +13,7 @@ const invalidEmails = ['not-an-email', '@example.com', 'student@', 'student@@exa
 const signup = { email: alice, name: 'Alice', password: 'example-password', preference: 3 };
 
 // Load the actual scripts in their HTML order with browser APIs stubbed.
-function frontend(page) {
+function frontend(page, courseStatus = 200) {
     const html = fs.readFileSync(path.join(__dirname, '../public', page + '.html'), 'utf8');
     const elements = new Map();
     const alerts = [];
@@ -57,7 +57,8 @@ function frontend(page) {
         async fetch(url, options) {
             requests.push({ url, options });
             return {
-                ok: true,
+                status: url === '/course/' ? courseStatus : 200,
+                ok: url !== '/course/' || courseStatus === 200,
                 headers: { get: () => 'application/json' },
                 async json() {
                     if (url === '/user') {
@@ -252,4 +253,28 @@ test('settings clears and disables course controls after account changes', async
     assert.equal(form.element('retryCoursesButton').disabled, true);
     assert.equal(form.element('newCourseName').value, '');
     assert.equal(form.element('courseList').children.length, 0);
+});
+
+test('an account change during initial user fetch cannot reactivate settings', async () => {
+    const form = frontend('settings');
+    form.notifyAccountChanged();
+    await new Promise(resolve => setImmediate(resolve));
+
+    assert.deepEqual(form.requests.map(request => request.url), ['/user']);
+    assert.equal(form.element('userEmail').value, '');
+    for (const id of ['saveProfileButton', 'retryUserDataButton', 'newCourseName', 'addCourseButton', 'retryCoursesButton']) {
+        assert.equal(form.element(id).disabled, true, id);
+    }
+});
+
+test('course account conflict locks settings even without an account broadcast', async () => {
+    const form = frontend('settings', 409);
+    await new Promise(resolve => setImmediate(resolve));
+
+    const request = form.requests.find(request => request.url === '/course/');
+    assert.equal(request.options.headers['X-Expected-User-Email'], alice);
+    assert.equal(form.element('userEmail').value, '');
+    assert.equal(form.element('saveProfileButton').disabled, true);
+    assert.equal(form.element('addCourseButton').disabled, true);
+    assert.equal(form.element('retryCoursesButton').disabled, true);
 });

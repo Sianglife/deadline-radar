@@ -6,6 +6,8 @@ paths:
       tags:
         - Course
       operationId: listCourses
+      parameters:
+        - $ref: "#/components/parameters/ExpectedCourseAccount"
       responses:
         "200":
           description: 查詢成功。沒有課程時，`courses` 為空陣列。
@@ -26,6 +28,8 @@ paths:
                       $ref: "#/components/schemas/Course"
         "403":
           $ref: "#/components/responses/LoginRequired"
+        "409":
+          $ref: "#/components/responses/CourseAccountChanged"
         "500":
           $ref: "#/components/responses/ServerError"
     patch:
@@ -34,6 +38,8 @@ paths:
       tags:
         - Course
       operationId: updateCourse
+      parameters:
+        - $ref: "#/components/parameters/ExpectedCourseAccount"
       requestBody:
         required: true
         content:
@@ -76,6 +82,8 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
           $ref: "#/components/responses/UnsupportedEncoding"
+        "409":
+          $ref: "#/components/responses/CourseAccountChanged"
         "500":
           $ref: "#/components/responses/ServerError"
     delete:
@@ -84,6 +92,8 @@ paths:
       tags:
         - Course
       operationId: deleteCourse
+      parameters:
+        - $ref: "#/components/parameters/ExpectedCourseAccount"
       requestBody:
         required: true
         content:
@@ -121,6 +131,8 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
           $ref: "#/components/responses/UnsupportedEncoding"
+        "409":
+          $ref: "#/components/responses/CourseAccountChanged"
         "500":
           $ref: "#/components/responses/ServerError"
   /course/new/:
@@ -172,10 +184,28 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
           $ref: "#/components/responses/UnsupportedEncoding"
+        "409":
+          $ref: "#/components/responses/AccountChanged"
         "500":
           $ref: "#/components/responses/ServerError"
 
 components:
+  parameters:
+    ExpectedCourseAccount:
+      name: X-Expected-User-Email
+      in: header
+      description: 設定頁傳入 GET /user 取得的 userData.email，避免切換帳號後操作其他帳號的課程。舊客戶端可省略。
+      schema:
+        $ref: "#/components/schemas/ExpectedUserEmail"
+  responses:
+    CourseAccountChanged:
+      description: X-Expected-User-Email 與目前登入帳號不符，請重新載入設定頁。
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Message"
+          example:
+            message: account changed, please reload
   schemas:
     UpdateCourseInput:
       type: object
@@ -201,7 +231,10 @@ components:
       type: object
       required:
         - course_name
+        - expected_user_email
       properties:
+        expected_user_email:
+          $ref: "#/components/schemas/ExpectedUserEmail"
         course_name:
           description: 至少包含一個非空白字元，儲存前會移除前後空白。
           allOf:

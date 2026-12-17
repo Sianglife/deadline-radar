@@ -96,6 +96,7 @@ test('documented validation and authorization error examples match actual route 
         ['user', 'post', '/login/', signup, 403, {}, { Origin: 'https://attacker.example' }],
         ['user', 'get', '/user', undefined, 403, {}],
         ['course', 'post', '/new/', { course_name: '' }, 400],
+        ['course', 'post', '/new/', { course_name: 'Course' }, 409],
         ['course', 'patch', '/', { course_id: 'bad', course_name: 'Course' }, 400],
         ['course', 'patch', '/', { course_id: String(course), course_name: '' }, 400],
         ['course', 'delete', '/', { course_id: 'bad' }, 400],
