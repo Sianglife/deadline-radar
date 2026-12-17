@@ -31,6 +31,11 @@ for (const env of [
         await new Promise(resolve => server.once('listening', resolve));
         t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
         const base = `http://127.0.0.1:${server.address().port}`;
+        const index = await fetch(`${base}/index.html`, { redirect: 'manual' });
+        assert.equal(index.status, 302);
+        assert.equal(index.headers.get('location'), '/');
+        await index.text();
+
         for (const file of ['index.html', 'login.html', 'tasks.html', 'stylesheets/style.css']) {
             const response = await fetch(`${base}/${file}`);
             assert.equal(response.status, 200);

@@ -100,9 +100,13 @@ test('HTTP requests can create, update, list and delete a course and its tasks u
     assert.deepEqual((await client.request('/course/')).body.courses, []);
 });
 
-test('unauthenticated homepage requests redirect to login page', async t => {
+test('unauthenticated homepage requests redirect through the canonical URL to login', async t => {
     const h = fixture();
     const client = await httpClient(t, h.app());
+
+    const index = await client.request('/index.html', { redirect: 'manual' });
+    assert.equal(index.status, 302);
+    assert.equal(index.headers.get('location'), '/');
 
     const response = await client.request('/', { redirect: 'manual' });
 
@@ -131,7 +135,7 @@ test('authenticated homepage requests serve the homepage', async t => {
 
     assert.equal(login.status, 200);
 
-    const response = await client.request('/');
+    const response = await client.request('/index.html');
 
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-type'), /text\/html/);

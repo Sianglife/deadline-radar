@@ -71,6 +71,10 @@ if (!frontendOnly) {
   });
 }
 
+app.get('/index.html', (req, res) => {
+  res.redirect('/');
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 // catch 404 and forward to error handler
