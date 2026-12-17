@@ -1,113 +1,217 @@
-# deadline-radar
+# Deadline Radar
 
+**智慧學業整合與死線預警平台**
 
-## 執行
+學生常需同時追蹤不同課程的作業與考試。Deadline Radar 將這些期限集中在日曆與任務清單，透過倒數天數及顏色提示協助安排學習進度，並利用 Chrome Extension 擷取 TronClass 的待辦作業，減少手動輸入資料的負擔。
 
-需要 Node.js **22.19.0 以上**及 npm，以符合目前鎖檔中的開發與測試依賴需求。
+## 線上展示
 
-MongoDB 須使用支援 Transaction 的 **replica set 或 sharded cluster**。新增任務、變更任務所屬課程及刪除課程會使用 Transaction；standalone MongoDB 無法支援這些操作。
+- [Deadline Radar 展示網站](https://deadline-radar-ls0q.onrender.com/)
+- [Swagger UI — API 文件](https://deadline-radar-ls0q.onrender.com/docs/)
 
-先安裝依賴：
+Render 首次載入可能需要較長時間。下列功能狀態以目前開發版本為準，線上部署版本需另行確認。
+
+## 功能與整合進度
+
+| 功能 | 目前狀態 |
+| --- | --- |
+| 會員註冊與登入 | 已提供註冊、登入、登出及個人資料 API；表單提交整合見 [PR #20](https://github.com/Sianglife/deadline-radar/pull/20)。 |
+| 日曆 | 已提供月曆及日期操作介面，尚未串接資料庫任務。 |
+| 課程、作業及考試管理 | 已提供課程與任務 CRUD API 及頁面互動；前後端串接見 [PR #20](https://github.com/Sianglife/deadline-radar/pull/20) 與 [PR #22](https://github.com/Sianglife/deadline-radar/pull/22)。 |
+| 期限預警 | 已提供倒數、逾期文字及顏色提示，後端支援 0–7 天預警設定；個人設定與任務頁的串接仍待完成。 |
+| TronClass 作業匯入 | 已提供 Extension、預覽頁及匯入 API；預覽確認後送出 API 的流程見 [PR #13](https://github.com/Sianglife/deadline-radar/pull/13)。 |
+| 課程識別資訊 | 本分支 Extension v0.4.0 已支援學年度、學期及系級班別的名稱組合；main 基準版本為 v0.3.0。 |
+
+以上以 `main@b0416d6` 及本分支 Extension v0.4.0 為基準，PR #13、#20、#22 尚未合併。
+
+## 操作畫面
+
+<!-- 待補實際截圖：日曆首頁、任務管理、TronClass Extension、匯入預覽；視需要補登入與設定頁。請使用測試資料並移除可識別資訊。 -->
+
+## 技術選型
+
+| 層級 | 技術 |
+| --- | --- |
+| 前端 | HTML、CSS、原生 JavaScript |
+| 後端 | Node.js、Express REST API |
+| 資料庫 | MongoDB Atlas、MongoDB Native Driver |
+| 身分驗證 | express-session、connect-mongo、bcrypt |
+| TronClass 介接 | Chrome Extension Manifest V3 |
+| 部署 | Render |
+| API 文件 | Swagger UI、OpenAPI |
+| 測試 | Node.js Test Runner |
+
+## 系統架構
+
+```mermaid
+flowchart LR
+    EXT[Chrome Extension] -->|同源 API 查詢| TC[TronClass]
+    EXT -->|作業預覽資料| WEB[Deadline Radar 網頁]
+    WEB -->|REST API| APP[Render 上的 Express]
+    APP -->|靜態網頁與 API 回應| WEB
+    APP --> DB[(MongoDB Atlas)]
+```
+
+Express 同時提供靜態網頁與 API，MongoDB 儲存會員、課程、任務及 Session 資料。圖中 REST API 為系統介面，部分頁面串接仍待整合。詳細模組、資料流程及關聯見[系統架構](docs/architecture.md)。
+
+## 專案目錄
+
+| 路徑 | 用途 |
+| --- | --- |
+| `app.js`、`bin/www` | Express 設定、初始化及啟動 |
+| `routes/`、`lib/` | API、驗證、資料庫及匯入邏輯 |
+| `public/` | 網頁、樣式與瀏覽器 JavaScript |
+| `data/` | 使用者、課程與任務的範例資料 |
+| `poc/tronclass/` | Render 版與 localhost 版 Extension |
+| `test/`、`test-support/` | 測試與測試支援程式 |
+| `docs/` | 架構、資料設計、研究紀錄及 OpenAPI |
+
+## 安裝與啟動
+
+### 環境需求
+
+- Node.js 22.19.0 以上及 npm。
+- 支援 Transaction 的 MongoDB replica set 或 sharded cluster；standalone MongoDB 無法支援相關操作。
+- Google Chrome（使用 Extension 時）。
+
+### 本機設定
+
+在專案根目錄安裝依賴：
 
 ```sh
 npm ci
 ```
 
-將 [.env.sample](.env.sample) 複製為 `.env`，依環境填入以下設定：
+將 [.env.sample](.env.sample) 複製為 `.env`，並依下表設定。Windows PowerShell 可執行 `Copy-Item .env.sample .env`（已有 `.env` 時請勿覆蓋）。
 
-| 變數 | 設定方式 |
+| 變數 | 用途 |
 | --- | --- |
-| `MONGO_URI` | 必填，指向上述支援 Transaction 的 MongoDB 連線字串。 |
-| `SESSION_SECRET` | 必填，固定保存的隨機密鑰；可用下方指令產生。 |
-| `MONGO_DB_NAME` | 主要資料庫名稱，未設定時預設為 `deadline_radar`；Session 固定存於 `session.sessions`。 |
-| `APP_ORIGIN` | 允許登入、登出與 TronClass 匯入的來源，格式為 scheme + host + port，不含路徑；開發環境未設定時預設為 `http://localhost:3000`，正式環境必填。 |
-| `ALLOW_ORIGIN_LOCAL` | 僅設為 `true` 時，額外允許 `http://localhost:3000`；設為 `false` 或未設定時，維持原本 `APP_ORIGIN` 的來源檢查及開發環境預設值。 |
+| `MONGO_URI` | 必填，專用開發 MongoDB 連線字串 |
+| `SESSION_SECRET` | 必填，用於簽署 Session Cookie 的固定隨機密鑰 |
+| `MONGO_DB_NAME` | 應用資料庫名稱，預設 `deadline_radar`；Session 存於 `session.sessions` |
+| `APP_ORIGIN` | 受信任的網站 origin，不含路徑；開發預設 `http://localhost:3000`，正式環境必填 |
+| `ALLOW_ORIGIN_LOCAL` | 設為 `true` 時額外允許 `http://localhost:3000`，預設停用 |
+| `PORT` | 選填，預設 `3000` |
 
-產生 `SESSION_SECRET` 後，將輸出填入 `.env`，後續啟動沿用同一值：
+產生密鑰，將輸出填入 `.env` 的 `SESSION_SECRET`，後續啟動沿用同一值：
 
 ```sh
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-完成設定後啟動：
+請勿提交 `.env`、真實連線字串或密鑰，也不要使用正式資料庫進行開發測試。
 
 ```sh
-npm run start
+npm start
 ```
 
-預設執行於 [http://localhost:3000](http://localhost:3000)。
+開啟 [http://localhost:3000](http://localhost:3000)。應用程式須等待主要資料庫、必要索引及 Session Store 就緒才會開始監聽；初始化失敗時停止啟動。若既有資料違反唯一索引，需先檢查資料，程式不會自動刪除或合併。
 
-啟動時會等待主要資料庫連線、email 唯一索引、TronClass 課程／任務的 partial unique indexes 及 Session Store 的連線與 TTL 索引完成，任一初始化失敗就停止啟動。若已有重複的 TronClass 識別鍵，索引建立失敗會阻止啟動，需先檢查並處理既有資料；程式不會自動刪除或合併資料。關閉時會先停止 HTTP 請求，再釋放主要資料庫與 Session Store 的兩個 client。
+正式部署須設定 `NODE_ENV=production`，並將 `APP_ORIGIN` 設為實際對外 HTTPS origin。代理與 Cookie 設定見[系統架構](docs/architecture.md#8-部署架構)。
 
-## API 文件
+## TronClass Extension
 
-啟動後開啟 [Swagger UI](http://localhost:3000/docs/)，以 User、Course、Task、Preference、Import 五組呈現全部 15 個端點。
-完整 OpenAPI 規格位於 [openapi.json](http://localhost:3000/docs/openapi.json)。
+1. 開啟 `chrome://extensions/`，啟用開發人員模式。
+2. 選擇「載入未封裝項目」，依使用環境選擇資料夾。
+3. 在已登入的海大 TronClass 分頁開啟 Extension，點選「取得待辦事項」。
+4. 核對作業清單後傳送至 Deadline Radar 匯入預覽頁；若課程資訊不完整，須先確認課名覆寫風險。
 
-使用 Try it out 時，先呼叫 `/login/` 登入，再操作其他端點；瀏覽器會自動保存及攜帶同源的 `session` Cookie，無須手動在 Authorize 輸入。
-註冊不會自動登入；建立任務前，先建立課程並使用回傳的 `course_id`。
+| 版本 | 載入資料夾 | 預覽目的地 |
+| --- | --- | --- |
+| Render | `poc/tronclass/extension/` | [Render 預覽頁](https://deadline-radar-ls0q.onrender.com/import.html) |
+| localhost | `poc/tronclass/extension-localhost/` | [本機預覽頁](http://localhost:3000/import.html) |
 
-`POST /login/`、`POST /logout/` 與 `POST /import/tronclass` 必須攜帶符合伺服器 `APP_ORIGIN` 的 `Origin` header；設定 `ALLOW_ORIGIN_LOCAL=true` 時，也接受 `http://localhost:3000`。僅在未提供 `Origin` 時，才改以 `Referer` URL 的 origin 驗證，適用相同的允許來源。若 `Origin` 已提供但無效或不符，即使 `Referer` 正確也會拒絕；兩者皆缺少同樣回傳 `403 invalid request origin`。瀏覽器會管理來源 header；使用 curl 等非瀏覽器客戶端時，須自行傳送，例如 `Origin: http://localhost:3000`。詳細規則見 Swagger UI 的 parameters 說明。
+v0.4.0 會補充可取得的課程資訊，例如「資料庫系統（115-1 資工3B）」，並以課名、作業標題及台灣時間三層顯示。擷取範圍限於 TronClass 待辦 API 回傳的 `homework`，不包含完整修課紀錄或所有歷史作業。
 
-本機 curl 範例（請先註冊範例帳號；正式環境請將網址與 `Origin` 換成實際 HTTPS 網址及 `APP_ORIGIN`）：
+Render 首次跳轉可能較慢。交接等待上限為 60 秒，期間請保持 Extension popup 開啟；若逾時，待網站載入完成後重新操作。詳細步驟見 [TronClass PoC](poc/tronclass/README.md)。目前已驗證預覽資料交接，正式匯入寫入流程仍待整合驗收。
 
-```sh
-# 登入並保存 Cookie
-curl -c session.cookies -X POST 'http://localhost:3000/login/' -H 'Origin: http://localhost:3000' -H 'Content-Type: application/json' --data '{"email":"student@example.com","password":"example-password"}'
+## API 文件摘要
 
-# 攜帶 Cookie 登出，並更新 Cookie 檔案
-curl -b session.cookies -c session.cookies -X POST 'http://localhost:3000/logout/' -H 'Origin: http://localhost:3000'
-```
+完整 Request、Response、錯誤代碼及範例由 OpenAPI 維護：
 
-文件由 `swagger-jsdoc` 組合 `docs/openapi/*.yaml`，並透過 `swagger-ui-express` 顯示。新增或修改路由時，同步更新對應 YAML；共用資料結構與錯誤回應放在 `schemas.yaml`。
-文件路由不要求登入；Try it out 會實際讀寫 API 資料。正式環境的 Session Cookie 需要 HTTPS。
+- [線上 Swagger UI](https://deadline-radar-ls0q.onrender.com/docs/)／[本機 Swagger UI](http://localhost:3000/docs/)
+- [OpenAPI 原始規格](docs/openapi/)／[本機合併後的 JSON 規格](http://localhost:3000/docs/openapi.json)
 
-## TronClass 匯入
+| HTTP Method | Endpoint | 功能說明 | 需要登入 |
+| --- | --- | --- | --- |
+| POST | `/signup/` | 註冊帳號 | 否 |
+| POST | `/login/` | 驗證帳密並建立登入 Session | 否 |
+| POST | `/logout/` | 清除登入 Session | 否 |
+| GET | `/user` | 查詢目前使用者資料 | 是 |
+| GET | `/course/` | 查詢課程 | 是 |
+| POST | `/course/new/` | 新增課程 | 是 |
+| PATCH | `/course/` | 修改課名 | 是 |
+| DELETE | `/course/` | 刪除課程及所屬任務 | 是 |
+| GET | `/task/` | 查詢任務 | 是 |
+| POST | `/task/add` | 新增作業或考試 | 是 |
+| PATCH | `/task/` | 修改任務 | 是 |
+| DELETE | `/task/` | 刪除任務 | 是 |
+| POST | `/prefer/countdown/` | 修改預警天數 | 是 |
+| POST | `/prefer/name/` | 修改使用者名稱 | 是 |
+| POST | `/import/tronclass` | 匯入 TronClass 作業 | 是 |
 
-`POST /import/tronclass` 接受 `{ "items": [...] }` JSON，每筆包含 `id`、`course_id`、`course_name`、`title`、`end_time`、`type`，完整範例見 [Import API 規格](docs/openapi/import.yaml)。僅匯入 `homework`，不支援類型略過；未登入回傳 401。
+註冊不會自動登入。使用 Swagger UI 的 Try it out 時，先登入再操作受保護端點，瀏覽器會自動攜帶同源 Session Cookie；建立任務前須先取得有效課程 ID。Try it out 會實際讀寫資料，請使用開發環境。
 
-- 每批最多 200 筆、JSON 最多 256 KiB；課程名稱與標題去除首尾空白後，分別最多 200、300 個 Unicode 字元。
-- ID 必須是正的 JavaScript safe integer；日期必須有效、含秒及明確時區，最多三位小數秒，儲存為 UTC Date。
-- 整批先驗證，無效欄位或識別鍵衝突回傳 400，且不寫入資料。同批相同課程 ID 的名稱不一致也會整批拒絕。
-- 依登入會員及外部識別鍵建立課程與任務，不合併同名手動課程。重匯更新來源標題、截止時間及課程名稱，保留使用者描述；相同內容只更新 `syncedAt`。
-- 已有任務的截止時間延後時，同時將 `notified` 重設為 `false`，讓新期限可再次提醒；期限相同或提前、僅修改標題或課程名稱時保留原狀態。
-- 每筆課程及任務使用同一 Transaction；不同項目可分別提交。500 回應的 `partialImportPossible: true` 表示前面的項目可能已寫入，可重試整批。需要 replica set 或 sharded cluster。
-- 匯入任務仍可修改課程與類型；因兩者屬於去重鍵，修改後重匯可建立原來源任務。刪除本地資料後重匯也可能重建；來源消失不會自動刪除本地資料。
+登入、登出及匯入須通過 `Origin` 驗證；僅在缺少 `Origin` 時才檢查 `Referer` 的 origin。非瀏覽器客戶端須自行提供受信任來源，例如 `Origin: http://localhost:3000`。詳細規則見 Swagger UI。新增或修改路由時應同步更新 `docs/openapi/*.yaml`。
 
-手動驗證可在 Swagger UI 登入後，於 Import 群組送出範例：第一次應新增一個課程及一筆任務；再次送出應回傳 `tasksUnchanged: 1`。修改標題或日期後再送出應回傳 `tasksUpdated: 1`。
+### TronClass Import API
 
-PoC 擴充功能預設使用 Render 的 [匯入預覽頁](https://deadline-radar-ls0q.onrender.com/import.html)，位於 `poc/tronclass/extension/`；另提供 `poc/tronclass/extension-localhost/` 供 localhost:3000 開發測試。擴充功能連動及測試步驟見 [PoC README](poc/tronclass/README.md)。目前預覽頁只接收及顯示資料，尚未呼叫匯入 API。
+`POST /import/tronclass` 接受 `{ "items": [...] }`，每筆作業包含 `id`、`course_id`、`course_name`、`title`、`end_time`、`type`。
 
-## Render 部署
+- 每批最多 200 筆，JSON 最多 256 KiB。課名與標題去除首尾空白後分別最多 200、300 個 Unicode 字元。
+- Extension 只傳送 `homework`；API 略過其他非空字串類型並計入 `tasksSkipped`。無效必要欄位或批次識別鍵衝突會拒絕整批。
+- 依會員與來源識別鍵新增或更新資料，不合併同名手動課程；重匯保留使用者描述，來源消失不會自動刪除本地資料。
+- 每筆課程及任務使用 Transaction。批次中途失敗可能已有部分資料寫入，可重試整批。刪除或變更匯入任務的課程、類型後重匯，可能重建原來源任務。
 
-正式環境請設定 `NODE_ENV=production`，並將 `APP_ORIGIN` 設為網站對外的 HTTPS origin（例如 `https://deadline-radar.onrender.com`，不含路徑），供登入、登出與匯入的來源檢查使用。
-
-Render 在代理端終止 HTTPS，再透過 HTTP 轉送給 Express。在`production` 環境設定 `trust proxy=1`，信任最靠近應用程式的代理提供的 `X-Forwarded-Proto`，讓 HTTPS 登入能發出帶有 `Secure` 的 Session Cookie。
-目前的設計為適用 Render 的部署環境，若換其他部署平臺，須依照流程再修改信任範圍。
+完整規格見 [Import API](docs/openapi/import.yaml) 及 [TronClass 資料對應](docs/tronclass-mapping.md)。
 
 ## 測試
 
-執行 `npm test` 可跑完整測試，涵蓋五組路由的正常流程、輸入驗證、未登入與跨帳號權限、密碼處理、截止時間、500 回應、刪課 Transaction rollback、TronClass 匯入與重試及啟動流程。
+```sh
+npm test
+npm run docs:check
+node --test test/tronclass-extension.test.js
+```
 
-執行 `node --test test/proxy-login.test.js` 可驗證正式環境的 HTTPS 代理登入會發出 Secure Cookie，並能攜帶 Cookie 存取 `/user`；也涵蓋正式環境 HTTP 不發出 Cookie，以及本機 HTTP 登入。
+2026/12/17 本機測試紀錄：220 項測試，**219 通過、0 失敗、1 跳過**，其中 Extension 的 10 項測試均通過。預設測試使用隔離的資料庫替身與 Session MemoryStore，不使用應用程式的 `MONGO_URI`。
 
-執行 `npm run docs:check` 可驗證 OpenAPI 規格、全部 15 個端點的文件覆蓋、文件頁面與靜態資源，以及實際 HTTP／Cookie 登入登出流程。
+跳過項目為真實 MongoDB replica-set 整合測試。設定專用測試叢集的 `TEST_MONGO_URI` 後，可執行 `npm run test:integration`；測試會建立並清理獨立測試資料庫。原 README 記錄 2026/12/14 作者已確認當時的 MongoDB 整合測試全數通過，本次未重新執行該項測試。
 
-預設測試使用隔離的記憶體資料庫替身與 Session MemoryStore，不讀取 `.env`，也不使用應用程式的 `MONGO_URI`。未設定 `TEST_MONGO_URI` 時，MongoDB 整合測試會標示為跳過。
+Render 與 localhost 的 Extension v0.4.0 均已實測成功交接 11 筆作業；阻擋學期 API 時仍保留作業並顯示降級警告。正式環境的完整匯入寫入流程尚未驗收。
 
-執行 MongoDB 整合測試時，將 `TEST_MONGO_URI` 設為專用測試 replica set 或 sharded cluster 的連線字串，再執行 `npm run test:integration`。測試涵蓋真實唯一索引、TronClass 併發匯入、部分失敗重試及匯入／刪課競爭；會建立隨機命名的 `drt_<32 位十六進位 UUID>` 資料庫（共 36 bytes，符合 Atlas 免費叢集的 38 bytes 上限），結束後刪除。
+## 相關文件
 
-2026/12/14 驗證結果：作者確認 MongoDB replica-set 整合測試已全數通過。
+- [系統架構](docs/architecture.md)
+- [資料庫設計](docs/data-schema.md)
+- [TronClass 研究紀錄](docs/tronclass-research.md)
+- [TronClass 資料對應](docs/tronclass-mapping.md)
+- [Extension 操作說明](poc/tronclass/README.md)
 
-## LLM Usage
-### Backend
-+ API Routes 人工實作 user、task 後，由 LLM 重複生成其他功能的 CURD API 端點，再由人工審核
-+ 由 LLM 檢查是否有可改善的程式流程，下列為已採納者
-    + API Routes 中，輸入資料審核流程
-    + 讓整個 Server 共用 MongoDB 的 client（額外人工查資料研究，LLM 負責修改 bin/www 部分）
-    + 避免更新、刪除等 DB 操作的時間差，造成資料重複或遺失對應的情況，LLM 建議修改透過 Transaction() 實作
-+ Swagger Docs
-+ Test File
+## 團隊分工
 
-### 前後端整合
-+ 掃描表單驗證標準不一的地方，並修正同步(人工Review)
+| GitHub 帳號 | 主要分工 |
+| --- | --- |
+| `Sianglife` | 後端、API、部署與整合 |
+| `tong010303` | 前端介面及操作功能 |
+| `tzuyu812` | 資料設計、Sample Data、TronClass 整合與技術文件 |
+
+## AI 輔助開發
+
+### 後端開發
+
+- 人工實作 user、task API Routes，再由 LLM 協助產生其他 CRUD 端點，並由人工審核。
+- LLM 協助檢查輸入驗證及程式流程，提出 MongoDB Client 共用與 Transaction 等改善方案；組員另行查閱資料，並由 LLM 協助修改 `bin/www` 等相關實作。
+- 協助撰寫 Swagger API 規格及測試程式。
+
+### TronClass 整合與資料設計
+
+- 使用 ChatGPT 與 Codex 協助資料模型規劃、介接方案比較、Extension 開發、除錯及自動化測試。
+- 由人工使用瀏覽器 DevTools 確認 TronClass API 回應，並進行 Render、localhost 及 API 失敗情境的實機測試。
+- 協助整理研究紀錄、資料對應及系統架構文件。
+
+### 前後端整合與審查
+
+- 使用 LLM 檢查前後端表單驗證規則不一致的情況，協助修正並經人工 Review。
+- 使用 AI 協助 PR 審查、辨識潛在問題及整理修改建議。
+
+AI 產出的設計與程式修改須經組員審查、自動化測試及必要的人工實機驗證；尚未驗證的項目不列為已完成。

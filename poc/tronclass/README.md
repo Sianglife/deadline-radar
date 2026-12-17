@@ -7,7 +7,20 @@
 可透過 Chrome Extension 取得待辦資料，
 並將作業清單傳入 Deadline Radar 的匯入預覽頁。
 
+## v0.4.0 課名核對
+
+在 `chrome://extensions` 重新載入下方對應的資料夾，確認版本為 0.4.0。兩版使用相同的課名規則，請一次只操作一版。先前兩版已驗證的預覽交接不代表新版課程查詢已通過實機測試。
+
+1. 在已登入的海大 TronClass 分頁點「取得待辦事項」，保持彈出視窗開啟。先讀作業，再依課程 ID 分頁查詢並補查缺漏課程。
+2. 核對「資料庫系統（115-1 資工3B）」等課名。同批仍同名時會附上 `#課程ID`。查不到完整資訊時，作業會保留，傳送按鈕會停用。
+3. 建議先重新取得。若接受重匯可能覆蓋既有課名，勾選「我已核對課名，同意繼續傳送」，再按「匯入 Deadline Radar」。每次重新取得都要重新確認。
+4. 檢查目的站的 `/import.html`、作業筆數、課名與台灣時間。傳入預覽頁不代表資料已寫入 MongoDB。
+
+可從專案根目錄執行 `node --test test/tronclass-extension.test.js`。測試使用合成資料，實機仍須核對分頁與單課補查，詳見 [研究紀錄](../../docs/tronclass-research.md)。
+
 ## 目錄結構
+
+彈出視窗分三行顯示課名、作業名稱及台灣時間。傳送時請保持彈出視窗開啟，擴充功能最多等待 60 秒確認交接。若逾時，分頁仍可能繼續載入。確認預覽站已就緒後，可回到 TronClass 再試。
 
 - `extension/`：Render 正式網站使用的 Chrome Extension，預覽頁為 `https://deadline-radar-ls0q.onrender.com/import.html`。
 - `extension-localhost/`：localhost 開發用 Chrome Extension，預覽頁為 `http://localhost:3000/import.html`。
