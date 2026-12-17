@@ -4,6 +4,18 @@ let courses = [];
 let isLoadingCourses = false;
 let isLoadingTasks = false;
 let isSavingTask = false;
+let currentUserEmail = '';
+
+function setTaskFormSwitchingDisabled(disabled) {
+    addTaskButton.disabled = disabled;
+    cancelTaskButton.disabled = disabled;
+
+    [homeworkList, testList].forEach((list) => {
+        list.querySelectorAll('.editTaskButton').forEach((button) => {
+            button.disabled = disabled;
+        });
+    });
+}
 
 const courseLoadError = document.getElementById('courseLoadError');
 const taskLoadError = document.getElementById('taskLoadError');
@@ -96,6 +108,10 @@ async function loadTasks() {
 
     try {
         const userResult = await requestJson('/user');
+        currentUserEmail = userResult.userData?.email;
+        if (!currentUserEmail) {
+            throw new Error('無法取得目前登入帳號，請重新載入。');
+        }
         const preference = userResult.userData?.preference;
         if(!Number.isSafeInteger(preference) || preference < 0 || preference > 7){
             throw new Error('無法取得有效的提醒天數，請重新載入');
@@ -175,7 +191,8 @@ async function addCourse(courseName) {
         const result = await requestJson('/course/new/', {
             method: 'POST',
             body: JSON.stringify({
-                course_name: normalizedName
+                course_name: normalizedName,
+                expected_user_email: currentUserEmail
             })
         });
 
@@ -385,6 +402,10 @@ taskForm.addEventListener('submit',async function(event){
     isSavingTask = true;
     saveTaskButton.disabled = true;
 
+    if (!taskBeingEdited) {
+        setTaskFormSwitchingDisabled(true);
+    }
+
     const selectedCourse = courses.find(
         (item) => String(item._id) === String(course)
     );
@@ -393,6 +414,9 @@ taskForm.addEventListener('submit',async function(event){
         alert('找不到所選課程，請重新選擇。');
         isSavingTask = false;
         saveTaskButton.disabled = false;
+        if (!taskBeingEdited) {
+            setTaskFormSwitchingDisabled(false);
+        }
         return;
     }
 
@@ -450,6 +474,9 @@ taskForm.addEventListener('submit',async function(event){
         alert(error.message || '儲存任務失敗，請稍後再試。');
         isSavingTask = false;
         saveTaskButton.disabled = false;
+        if (!taskBeingEdited) {
+            setTaskFormSwitchingDisabled(false);
+        }
         return;
     }
 
@@ -513,6 +540,10 @@ taskForm.addEventListener('submit',async function(event){
 
     isSavingTask = false;
     saveTaskButton.disabled = false;
+
+    if (!taskBeingEdited) {
+        setTaskFormSwitchingDisabled(false);
+    }
 });
 retryCoursesButton.addEventListener('click', async function() {
     await loadCourses();

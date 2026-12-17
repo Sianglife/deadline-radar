@@ -4,12 +4,12 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-function taskPage({ tasks = [], preference = 3, onPatch } = {}) {
+function taskPage({ tasks = [], preference = 3, onPatch, onPost } = {}) {
     class Element {
         constructor(tag = 'div') {
             this.tag = tag; this.children = []; this.listeners = {}; this.style = {};
             this.classes = new Set(); this.classList = { add: value => this.classes.add(value) };
-            this.value = ''; this.textContent = '';
+            this.value = ''; this.textContent = ''; this.disabled = false;
         }
         addEventListener(event, callback) { this.listeners[event] = callback; }
         dispatch(event) { return this.listeners[event]({ preventDefault() {} }); }
@@ -70,7 +70,10 @@ function taskPage({ tasks = [], preference = 3, onPatch } = {}) {
             if (url === '/user' && (!options.method || options.method === 'GET')) {
                 result = {
                     message: 'OK',
-                    userData: { preference }
+                    userData: {
+                        preference,
+                        email: 'alice@example.com'
+                    }
                 };
             }
             else if (url === '/course/' && (!options.method || options.method === 'GET')) {
@@ -90,6 +93,7 @@ function taskPage({ tasks = [], preference = 3, onPatch } = {}) {
                 result = { message: 'update task success' };
             }
             else if (url === '/task/add') {
+                if (onPost) await onPost();
                 result = { message: 'add task success', task_id: 'task-1' };
             }
             else {
@@ -114,6 +118,24 @@ function taskPage({ tasks = [], preference = 3, onPatch } = {}) {
         },
     };
 }
+
+test('adding a course sends the current user email', async () => {
+    const page = taskPage();
+    await page.ready;
+
+    page.get('newCourseName').value = 'Chemistry';
+    await page.get('newCourseName').dispatch('change');
+
+    const request = page.requests.find(
+        (item) => item.url === '/course/new/' && item.method === 'POST'
+    );
+
+    assert.ok(request, 'should send a POST request to add a course');
+    assert.deepEqual(JSON.parse(request.body), {
+        course_name: 'Chemistry',
+        expected_user_email: 'alice@example.com'
+    });
+});
 
 test('optional descriptions and English task values work when creating a task', async () => {
     const page = taskPage();
@@ -302,4 +324,55 @@ test('saving task A does not overwrite task B opened while PATCH is pending', as
     assert.equal(cardB.querySelector('h3').textContent, '任務 B');
     assert.equal(page.get('taskTitle').value, 'B 正在編輯');
     assert.equal(page.get('taskDescription').value, 'B 尚未儲存的內容');
+});
+
+
+test('adding a task disables form-switching buttons until POST completes', async () => {
+    let finishPost;
+    let notifyPostStarted;
+
+    const postStarted = new Promise(resolve => {
+        notifyPostStarted = resolve;
+    });
+
+    const postGate = new Promise(resolve => {
+        finishPost = resolve;
+    });
+
+    const page = taskPage({
+        tasks: [{
+            _id: 'existing-task',
+            title: 'Existing task',
+            course_id: 'course-1',
+            type: 'homework',
+            endTime: '2027-01-01T00:15:00+08:00',
+            description: ''
+        }],
+        onPost: async () => {
+            notifyPostStarted();
+            await postGate;
+        }
+    });
+
+    await page.ready;
+
+    const saving = page.submit();
+
+    await postStarted;
+
+    assert.equal(page.get('addTaskButton').disabled, true);
+    assert.equal(page.get('cancelTaskButton').disabled, true);
+
+    const editButton = page.get('homeworkList')
+        .querySelector('.editTaskButton');
+
+    assert.ok(editButton);
+    assert.equal(editButton.disabled, true);
+
+    finishPost();
+    await saving;
+
+    assert.equal(page.get('addTaskButton').disabled, false);
+    assert.equal(page.get('cancelTaskButton').disabled, false);
+    assert.equal(editButton.disabled, false);
 });
