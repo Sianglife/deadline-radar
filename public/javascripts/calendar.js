@@ -4,53 +4,84 @@ const calendarDays = document.getElementById('calendarDays');
 let currentDate = new Date(taskTime.toInput(new Date()).slice(0, 10) + 'T00:00:00');
 let tasksByDate = new Map();
 let selectedDate = null;
-let currentUserEmail = '';
+let accountSessionValid = true;
 
 const taskTypeLabels = {
     homework: '作業',
     test: '考試'
 };
 
-// Load tasks using the same account validation approach as tasks.js.
+function clearCalendarSession() {
+    accountSessionValid = false;
+    if (tasksByDate.size > 0) {
+        tasksByDate.clear();
+        updateMonth();
+    }
+    document.getElementById('calendarTaskError')?.remove();
+}
+
+function invalidateCalendar({ loginRequired = false } = {}) {
+    if (!accountSessionValid) return;
+    clearCalendarSession();
+
+    if (loginRequired) {
+        alert('登入已過期，請重新登入');
+        window.location.href = 'login.html';
+        return;
+    }
+    alert('登入帳號已變更，請重新載入頁面');
+}
+
+window.addEventListener('deadline-radar-logout-started', clearCalendarSession);
+
+if (typeof BroadcastChannel !== 'undefined') {
+    const calendarAccountChannel = new BroadcastChannel('deadline-radar-account');
+    calendarAccountChannel.addEventListener('message', (event) => {
+        if (event.data?.type === 'account-changed') {
+            invalidateCalendar();
+        }
+    });
+}
+
+function hasActiveCalendarSession(response) {
+    if (response.status === 401 || response.status === 403 || response.status === 409) {
+        invalidateCalendar({ loginRequired: response.status !== 409 });
+    }
+    return accountSessionValid;
+}
+
 async function loadCalendarTasks() {
     try {
         const userResponse = await fetch('/user', {
             credentials: 'include'
         });
 
+        if (!hasActiveCalendarSession(userResponse)) return;
         if (!userResponse.ok) {
-            throw new Error(
-                userResponse.status === 401 || userResponse.status === 403
-                    ? '登入已過期，請重新登入。'
-                    : '無法取得登入帳號。'
-            );
+            throw new Error('無法取得登入帳號。');
         }
 
         const { userData } = await userResponse.json();
+        if (!accountSessionValid) return;
 
         if (!userData?.email) {
             throw new Error('無法取得目前登入帳號。');
         }
 
-        currentUserEmail = userData.email;
-
         const taskResponse = await fetch('/task/', {
             credentials: 'include',
             headers: {
-                'X-Expected-User-Email': currentUserEmail
+                'X-Expected-User-Email': userData.email
             }
         });
 
+        if (!hasActiveCalendarSession(taskResponse)) return;
         if (!taskResponse.ok) {
-            throw new Error(
-                taskResponse.status === 401 || taskResponse.status === 403 ||
-                taskResponse.status === 409
-                    ? '登入狀態已失效，請重新登入。'
-                    : '目前無法載入任務。'
-            );
+            throw new Error('目前無法載入任務。');
         }
 
         const result = await taskResponse.json();
+        if (!accountSessionValid) return;
         const tasks = Array.isArray(result.tasks) ? result.tasks : [];
 
         tasksByDate = new Map();
@@ -78,6 +109,7 @@ async function loadCalendarTasks() {
 
         updateMonth();
     } catch (error) {
+        if (!accountSessionValid) return;
         console.error('載入行事曆任務失敗：', error);
         showTaskLoadError(error.message);
     }
