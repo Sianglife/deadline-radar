@@ -15,7 +15,7 @@ function clearCalendarSession() {
     accountSessionValid = false;
     if (tasksByDate.size > 0) {
         tasksByDate.clear();
-        updateMonth();
+        updateVisibleTaskLabels();
     }
     document.getElementById('calendarTaskError')?.remove();
 }
@@ -107,7 +107,7 @@ async function loadCalendarTasks() {
             tasksByDate.get(dateKey).push(task);
         });
 
-        updateMonth();
+        updateVisibleTaskLabels();
     } catch (error) {
         if (!accountSessionValid) return;
         console.error('載入行事曆任務失敗：', error);
@@ -127,6 +127,53 @@ function showTaskLoadError(message) {
     }
 
     errorMessage.textContent = `任務載入失敗：${message}`;
+}
+
+function updateDayTaskLabels(dayBox) {
+    dayBox.querySelectorAll('.calendar-task').forEach((label) => label.remove());
+
+    const dateKey = dayBox.dataset.date;
+    const dayTasks = tasksByDate.get(dateKey) || [];
+    const taskDescriptions = [];
+
+    dayTasks.forEach((task) => {
+        const taskLabel = document.createElement('div');
+
+        taskLabel.classList.add(
+            'calendar-task',
+            `calendar-task-${task.type}`
+        );
+
+        taskLabel.textContent = task.title;
+        taskLabel.title = `${taskTypeLabels[task.type]}：${task.title}`;
+        taskDescriptions.push(taskLabel.title);
+
+        dayBox.appendChild(taskLabel);
+    });
+
+    const [year, month, day] = dateKey.split('-').map(Number);
+    const dateLabel = `${year}年${month}月${day}日`;
+    dayBox.setAttribute('aria-label', dayTasks.length > 0
+        ? `${dateLabel}，${dayTasks.length} 項任務`
+        : dateLabel);
+
+    const descriptionId = `calendar-task-description-${dateKey}`;
+    document.getElementById(descriptionId)?.remove();
+    if (taskDescriptions.length === 0) {
+        dayBox.removeAttribute('aria-describedby');
+        return;
+    }
+
+    const taskDescription = document.createElement('span');
+    taskDescription.id = descriptionId;
+    taskDescription.hidden = true;
+    taskDescription.textContent = taskDescriptions.join('。');
+    dayBox.appendChild(taskDescription);
+    dayBox.setAttribute('aria-describedby', descriptionId);
+}
+
+function updateVisibleTaskLabels() {
+    calendarDays.querySelectorAll('[data-date]').forEach(updateDayTaskLabels);
 }
 
 function updateMonth() {
@@ -163,10 +210,6 @@ function updateMonth() {
         dayBox.appendChild(dateNumber);
         dayBox.tabIndex = 0;
         dayBox.setAttribute('role', 'button');
-        dayBox.setAttribute(
-            'aria-label',
-            `${year}年${month + 1}月${day}日`
-        );
         dayBox.dataset.date = dateKey;
 
         dayBox.addEventListener('click', function () {
@@ -232,30 +275,7 @@ function updateMonth() {
             dayBox.classList.add('selected');
         }
 
-        const dayTasks = tasksByDate.get(dateKey) || [];
-
-        dayTasks.forEach((task) => {
-            const taskLabel = document.createElement('div');
-
-            taskLabel.classList.add(
-                'calendar-task',
-                `calendar-task-${task.type}`
-            );
-
-            taskLabel.textContent = task.title;
-            taskLabel.title = `${taskTypeLabels[task.type]}：${task.title}`;
-            taskLabel.setAttribute('aria-label', taskLabel.title);
-
-            dayBox.appendChild(taskLabel);
-        });
-
-        if (dayTasks.length > 0) {
-            dayBox.setAttribute(
-                'aria-label',
-                `${year}年${month + 1}月${day}日，${dayTasks.length} 項任務`
-            );
-        }
-
+        updateDayTaskLabels(dayBox);
         calendarDays.appendChild(dayBox);
     }
 
