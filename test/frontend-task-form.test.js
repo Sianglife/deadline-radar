@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-function taskPage({ tasks = [], preference = 3, onPatch, onPost } = {}) {
+function taskPage({ tasks = [], preference = 3, onPatch, onPost, taskLoadStatus = 200 } = {}) {
     class Element {
         constructor(tag = 'div') {
             this.tag = tag; this.children = []; this.listeners = {}; this.style = {};
@@ -61,11 +61,18 @@ function taskPage({ tasks = [], preference = 3, onPatch, onPost } = {}) {
     }
     const alerts = [];
     const requests = [];
+    let accountMessage;
     const context = vm.createContext({
         document: { getElementById: get, createElement: tag => new Element(tag) },
+        window: { addEventListener() {}, location: {} },
+        BroadcastChannel: class {
+            addEventListener(event, listener) { accountMessage = listener; }
+        },
         alert: value => alerts.push(value),
         fetch: async (url, options = {}) => {
-            requests.push({ url, method: options.method ?? 'GET', body: options.body });
+            const method = options.method ?? 'GET';
+            requests.push({ url, method, body: options.body, headers: options.headers });
+            const status = url === '/task/' && method === 'GET' ? taskLoadStatus : 200;
             let result = {};
             if (url === '/user' && (!options.method || options.method === 'GET')) {
                 result = {
@@ -100,7 +107,8 @@ function taskPage({ tasks = [], preference = 3, onPatch, onPost } = {}) {
                 result = { message: 'success' };
             }
             return {
-                ok: true,
+                status,
+                ok: status === 200,
                 headers: { get: () => 'application/json' },
                 json: async () => result
             };
@@ -111,6 +119,7 @@ function taskPage({ tasks = [], preference = 3, onPatch, onPost } = {}) {
     }
     const ready = new Promise(resolve => setImmediate(resolve));
     return { get, alerts, context, html, ready, requests,
+        changeAccount() { accountMessage({ data: { type: 'account-changed' } }); },
         async submit(values = {}) {
             const fields = { taskTitle: '作業一', taskCourse: 'course-1', taskType: 'homework', taskDeadline: '2027-01-01T00:15', taskDescription: '', ...values };
             for (const [id, value] of Object.entries(fields)) get(id).value = value;
@@ -135,6 +144,42 @@ test('adding a course sends the current user email', async () => {
         course_name: 'Chemistry',
         expected_user_email: 'alice@example.com'
     });
+});
+
+test('an account conflict while loading tasks clears the loaded courses and locks the page', async () => {
+    const page = taskPage({ taskLoadStatus: 409 });
+    await page.ready;
+
+    assert.equal(page.get('taskCourse').options.length, 0);
+    assert.equal(page.get('addTaskButton').disabled, true);
+    assert.equal(page.get('retryTasksButton').disabled, true);
+    assert.equal(page.get('taskLoadError').style.display, 'none');
+    assert.deepEqual(page.alerts, ['登入帳號已變更，請重新載入頁面']);
+});
+
+test('an account change clears the draft and discards a pending task creation response', async () => {
+    let finishPost;
+    const page = taskPage({
+        onPost: () => new Promise(resolve => { finishPost = resolve; })
+    });
+    await page.ready;
+
+    page.get('addTaskButton').dispatch('click');
+    const submission = page.submit();
+    assert.equal(page.requests.at(-1).headers['X-Expected-User-Email'], 'alice@example.com');
+    page.changeAccount();
+    assert.equal(page.get('taskTitle').value, '');
+    assert.equal(page.get('taskForm').style.display, 'none');
+    assert.equal(page.get('taskCourse').options.length, 0);
+
+    finishPost();
+    await submission;
+    assert.equal(page.get('homeworkList').children.length, 0);
+    assert.equal(page.get('addTaskButton').disabled, true);
+    assert.equal(page.get('saveTaskButton').disabled, true);
+    await page.get('retryCoursesButton').dispatch('click');
+    assert.equal(page.requests.length, 4);
+    assert.deepEqual(page.alerts, ['登入帳號已變更，請重新載入頁面']);
 });
 
 test('optional descriptions and English task values work when creating a task', async () => {
@@ -164,7 +209,10 @@ test('editing a loaded task preserves its course without selecting it again', as
     const page = taskPage({ tasks: [task] });
     await page.ready;
 
-    assert.deepEqual(page.requests.map(({ method, url }) => `${method} ${url}`), ['GET /course/', 'GET /user', 'GET /task/']);
+    assert.deepEqual(page.requests.map(({ method, url }) => `${method} ${url}`), ['GET /user', 'GET /course/', 'GET /task/']);
+    for (const request of page.requests.slice(1)) {
+        assert.equal(request.headers['X-Expected-User-Email'], 'alice@example.com');
+    }
     const course = page.get('taskCourse');
     assert.ok(course.options.some(option => option.value === task.course_id && option.textContent === '測試課程'));
     const card = page.get('homeworkList').children[0];
@@ -173,9 +221,10 @@ test('editing a loaded task preserves its course without selecting it again', as
 
     page.get('taskTitle').value = '更新標題';
     await page.get('taskForm').dispatch('submit');
-    const { url, method, body } = page.requests.at(-1);
+    const { url, method, body, headers } = page.requests.at(-1);
     assert.equal(url, '/task/');
     assert.equal(method, 'PATCH');
+    assert.equal(headers['X-Expected-User-Email'], 'alice@example.com');
     const update = JSON.parse(body);
     assert.equal(update.task_id, task._id);
     assert.equal(update.course_id, task.course_id);

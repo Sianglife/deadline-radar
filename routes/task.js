@@ -2,6 +2,7 @@ var express = require('express');
 var router = express.Router();
 
 const auth = require('../lib/auth');
+const checkExpectedAccount = require('../lib/check-expected-account');
 const createError = require('http-errors');
 const parseDeadline = require('../lib/deadline');
 const { ObjectId } = require('mongodb');
@@ -28,7 +29,7 @@ async function withCourseTaskWrite(courseId, owner, write) {
     }));
 }
 
-router.get('/', auth, async (req, res) => {
+router.get('/', auth, checkExpectedAccount, async (req, res) => {
     try {
         const tasks = client.db(mongo_db_name).collection('tasks');
         const taskData = await tasks.find({ owner: req.session.userId }).toArray();
@@ -46,7 +47,7 @@ router.get('/', auth, async (req, res) => {
 });
 
 // Fields: title, endTime, course_id, description (optional), type
-router.post('/add', auth, async (req, res) => {
+router.post('/add', auth, checkExpectedAccount, async (req, res) => {
     const owner = req.session.userId;
     const body = req.body ?? {};
     const data = {};
@@ -111,7 +112,7 @@ router.post('/add', auth, async (req, res) => {
 });
 
 // Fields: task_id
-router.delete('/', auth, async (req, res) => {
+router.delete('/', auth, checkExpectedAccount, async (req, res) => {
     const task_id = req.body?.task_id;
 
     // validate task_id
@@ -146,7 +147,7 @@ router.delete('/', auth, async (req, res) => {
 });
 
 // Fields: task_id and task fields to update
-router.patch('/', auth, async (req, res) => {
+router.patch('/', auth, checkExpectedAccount, async (req, res) => {
     const task_id = req.body?.task_id;
 
     // validate task_id
