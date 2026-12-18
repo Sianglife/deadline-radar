@@ -145,6 +145,40 @@ nav button {
     font-weight: bold;
 }
 
+/* 行事曆任務標籤 */
+.calendar-days > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.calendar-days .calendar-task {
+    min-height: 0;
+    margin-top: 5px;
+    padding: 4px 5px;
+    border-radius: 4px;
+    font-size: 12px;
+    line-height: 1.4;
+    font-weight: normal;
+    text-align: left;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    cursor: default;
+}
+
+.calendar-days .calendar-task-homework {
+    background-color: #DCE9F8;
+    color: #294F7A;
+}
+
+.calendar-days .calendar-task-test {
+    background-color: #E9E2F5;
+    color: #604580;
+}
+
+.calendar-days .calendar-task:hover {
+    filter: brightness(0.96);
+}
+
 @media (max-width: 480px) {
     .calendar-header {
         display: grid;
