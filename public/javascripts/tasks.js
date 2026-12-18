@@ -39,6 +39,12 @@ const taskDescription = document.getElementById('taskDescription');
 const homeworkList = document.getElementById('homeworkList');
 const testList = document.getElementById('testList');
 
+function setTaskFormFieldsDisabled(disabled) {
+    for (const field of [taskTitle, taskCourse, newCourseName, taskType, taskDeadline, taskDescription, saveTaskButton]) {
+        field.disabled = disabled;
+    }
+}
+
 function invalidateTaskPage({ loginRequired = false } = {}) {
     if (!accountSessionValid) return;
     accountSessionValid = false;
@@ -47,7 +53,7 @@ function invalidateTaskPage({ loginRequired = false } = {}) {
     editingTask = null;
 
     setTaskFormSwitchingDisabled(true);
-    saveTaskButton.disabled = true;
+    setTaskFormFieldsDisabled(true);
     retryCoursesButton.disabled = true;
     retryTasksButton.disabled = true;
     courseLoadError.style.display = 'none';
@@ -230,7 +236,7 @@ taskCourse.addEventListener('change', function(){
 });
 
 async function addCourse(courseName) {
-    if (!accountSessionValid || !currentUserEmail) return;
+    if (!accountSessionValid || !currentUserEmail || isSavingTask) return;
     const normalizedName = courseName.trim();
 
     if (!normalizedName) {
@@ -461,25 +467,12 @@ taskForm.addEventListener('submit',async function(event){
         return;
     }
 
-    const taskBeingEdited = editingTask;
-    isSavingTask = true;
-    saveTaskButton.disabled = true;
-
-    if (!taskBeingEdited) {
-        setTaskFormSwitchingDisabled(true);
-    }
-
     const selectedCourse = courses.find(
         (item) => String(item._id) === String(course)
     );
 
     if (!selectedCourse) {
         alert('找不到所選課程，請重新選擇。');
-        isSavingTask = false;
-        saveTaskButton.disabled = false;
-        if (!taskBeingEdited) {
-            setTaskFormSwitchingDisabled(false);
-        }
         return;
     }
 
@@ -492,6 +485,13 @@ taskForm.addEventListener('submit',async function(event){
         endTime: deadline,
         description: description
     };
+
+    const taskBeingEdited = editingTask;
+    isSavingTask = true;
+    setTaskFormFieldsDisabled(true);
+    if (!taskBeingEdited) {
+        setTaskFormSwitchingDisabled(true);
+    }
 
     try {
         if (taskBeingEdited) {
@@ -534,14 +534,16 @@ taskForm.addEventListener('submit',async function(event){
             task.task_id = String(result.task_id);
         }
     } catch (error) {
-        isSavingTask = false;
-        if (!accountSessionValid) return;
-        alert(error.message || '儲存任務失敗，請稍後再試。');
-        saveTaskButton.disabled = false;
-        if (!taskBeingEdited) {
-            setTaskFormSwitchingDisabled(false);
-        }
+        if (accountSessionValid) alert(error.message || '儲存任務失敗，請稍後再試。');
         return;
+    } finally {
+        isSavingTask = false;
+        if (accountSessionValid) {
+            setTaskFormFieldsDisabled(false);
+            if (!taskBeingEdited) {
+                setTaskFormSwitchingDisabled(false);
+            }
+        }
     }
 
     const shouldResetForm = editingTask === taskBeingEdited;
@@ -600,13 +602,6 @@ taskForm.addEventListener('submit',async function(event){
         taskForm.reset();
         newCourseGroup.style.display = "none";
         taskCourse.value = "";
-    }
-
-    isSavingTask = false;
-    saveTaskButton.disabled = false;
-
-    if (!taskBeingEdited) {
-        setTaskFormSwitchingDisabled(false);
     }
 });
 retryCoursesButton.addEventListener('click', initializeTaskPage);

@@ -4,6 +4,12 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
+function assertTaskFormDisabled(page, disabled) {
+    for (const id of ['taskTitle', 'taskCourse', 'newCourseName', 'taskType', 'taskDeadline', 'taskDescription', 'saveTaskButton']) {
+        assert.equal(page.get(id).disabled, disabled, id);
+    }
+}
+
 function taskPage({ tasks = [], preference = 3, onPatch, onPost, taskLoadStatus = 200 } = {}) {
     class Element {
         constructor(tag = 'div') {
@@ -176,7 +182,7 @@ test('an account change clears the draft and discards a pending task creation re
     await submission;
     assert.equal(page.get('homeworkList').children.length, 0);
     assert.equal(page.get('addTaskButton').disabled, true);
-    assert.equal(page.get('saveTaskButton').disabled, true);
+    assertTaskFormDisabled(page, true);
     await page.get('retryCoursesButton').dispatch('click');
     assert.equal(page.requests.length, 4);
     assert.deepEqual(page.alerts, ['登入帳號已變更，請重新載入頁面']);
@@ -363,16 +369,16 @@ test('saving task A does not overwrite task B opened while PATCH is pending', as
     await patchStarted;
 
     cardB.querySelector('.editTaskButton').dispatch('click');
-    page.get('taskTitle').value = 'B 正在編輯';
-    page.get('taskDescription').value = 'B 尚未儲存的內容';
+    assertTaskFormDisabled(page, true);
 
     finishPatch();
     await saving;
 
     assert.equal(cardA.querySelector('h3').textContent, 'A 更新後');
     assert.equal(cardB.querySelector('h3').textContent, '任務 B');
-    assert.equal(page.get('taskTitle').value, 'B 正在編輯');
-    assert.equal(page.get('taskDescription').value, 'B 尚未儲存的內容');
+    assert.equal(page.get('taskTitle').value, '任務 B');
+    assert.equal(page.get('taskDescription').value, 'B 的描述');
+    assertTaskFormDisabled(page, false);
 });
 
 
@@ -409,6 +415,7 @@ test('adding a task disables form-switching buttons until POST completes', async
 
     await postStarted;
 
+    assertTaskFormDisabled(page, true);
     assert.equal(page.get('addTaskButton').disabled, true);
     assert.equal(page.get('cancelTaskButton').disabled, true);
 
@@ -424,4 +431,24 @@ test('adding a task disables form-switching buttons until POST completes', async
     assert.equal(page.get('addTaskButton').disabled, false);
     assert.equal(page.get('cancelTaskButton').disabled, false);
     assert.equal(editButton.disabled, false);
+    assertTaskFormDisabled(page, false);
+});
+
+test('a failed task save re-enables the form and preserves its draft', async () => {
+    let failPost;
+    const page = taskPage({
+        onPost: () => new Promise((_, reject) => { failPost = reject; })
+    });
+    await page.ready;
+
+    const saving = page.submit({ taskTitle: '尚未儲存的標題', taskDescription: '尚未儲存的描述' });
+    assertTaskFormDisabled(page, true);
+    failPost(new Error('測試儲存失敗'));
+    await saving;
+
+    assertTaskFormDisabled(page, false);
+    assert.equal(page.get('taskTitle').value, '尚未儲存的標題');
+    assert.equal(page.get('taskDescription').value, '尚未儲存的描述');
+    assert.equal(page.get('homeworkList').children.length, 0);
+    assert.deepEqual(page.alerts, ['測試儲存失敗']);
 });
