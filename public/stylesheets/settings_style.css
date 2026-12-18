@@ -122,11 +122,12 @@ nav button {
     cursor: not-allowed;
 }
 
-/* 課程列表 */
+/* Course list */
 .course-item {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 76px 76px;
     align-items: center;
+    gap: 10px;
     padding: 15px;
     margin-bottom: 12px;
     background-color: #F4F6FA;
@@ -135,14 +136,17 @@ nav button {
 }
 
 .course-item span {
+    min-width: 0;
     font-size: 16px;
     color: #354B75;
+    overflow-wrap: anywhere;
 }
 
-/* 課程操作按鈕 */
 .course-item button {
-    padding: 7px 12px;
-    margin-left: 8px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 7px 6px;
+    margin: 0;
     border: none;
     border-radius: 5px;
     cursor: pointer;
@@ -181,6 +185,12 @@ nav button {
 
     .settings-section {
         padding: 18px;
+    }
+
+    .course-item {
+        grid-template-columns: minmax(0, 1fr) 64px 64px;
+        gap: 8px;
+        padding: 12px;
     }
 
     .course-add {

@@ -50,6 +50,28 @@ test('task lists contain only the authenticated owner and support empty results'
     assert.deepEqual((await h.request('task', 'get', '/', undefined, loggedIn('missing@example.com'))).body.tasks, []);
 });
 
+test('task requests from a stale page cannot read or modify the active account', async () => {
+    const { h, foreign, foreignTask } = seeded();
+    const session = loggedIn(bob);
+    const staleHeaders = { 'X-Expected-User-Email': alice };
+    const taskId = { task_id: String(foreignTask) };
+    const requests = [
+        ['get', '/', undefined],
+        ['post', '/add', fields(foreign)],
+        ['patch', '/', { ...taskId, title: 'Changed' }],
+        ['delete', '/', taskId]
+    ];
+
+    for (const [method, path, body] of requests) {
+        const response = await h.request('task', method, path, body, session, staleHeaders);
+        assert.equal(response.statusCode, 409, method);
+        assert.deepEqual(response.body, { message: 'account changed, please reload' });
+    }
+    assert.equal(h.db.rows('tasks').length, 2);
+    const response = await h.request('task', 'get', '/', undefined, session, { 'X-Expected-User-Email': bob });
+    assert.deepEqual(response.body.tasks.map(task => task.title), ['Foreign']);
+});
+
 test('task creation rejects invalid required fields, descriptions, enums and ObjectIds before data access', async () => {
     const { h, own } = seeded();
     for (const field of ['title', 'course_id', 'type']) {

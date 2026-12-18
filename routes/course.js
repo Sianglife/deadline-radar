@@ -2,19 +2,10 @@ var express = require('express');
 var router = express.Router();
 
 const auth = require('../lib/auth');
+const checkExpectedAccount = require('../lib/check-expected-account');
 const createError = require('http-errors');
 const { ObjectId } = require('mongodb');
 const { mongo_db_name, client } = require('../lib/db');
-
-// Older API clients do not send this header. Settings binds each request
-// to the account that loaded the page, even when the session cookie changes.
-function checkExpectedAccount(req, res, next) {
-    const expected = req.headers['x-expected-user-email'];
-    if (expected !== undefined && expected !== req.session.userId) {
-        return res.status(409).json({ message: 'account changed, please reload' });
-    }
-    next();
-}
 
 router.get('/', auth, checkExpectedAccount, async (req, res) => {
     try {

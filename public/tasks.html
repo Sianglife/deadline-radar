@@ -51,7 +51,7 @@
             </div>
             <div class="form-group">
                 <label for="taskDeadline">截止時間（台灣時間）</label>
-                <input type="datetime-local" id="taskDeadline" name="taskDeadline" step="0.001" required>
+                <input type="datetime-local" id="taskDeadline" name="taskDeadline" step="60" required>
             </div>
             <div class="form-group">
                 <label for="taskDescription">任務描述</label>
@@ -62,6 +62,16 @@
                 <button type="submit" id="saveTaskButton">儲存</button>
             </div>
         </form>
+    </div>
+
+    <div id="courseLoadError" class="load-error" style="display: none;">
+        目前無法取得課程清單，請稍後再試。
+        <button type="button" id="retryCoursesButton">重新載入課程</button>
+    </div>
+
+    <div id="taskLoadError" class="load-error" style="display: none;">
+        目前無法取得任務清單，請稍後再試。
+        <button type="button" id="retryTasksButton">重新載入任務</button>
     </div>
 
     <div class="task-section">

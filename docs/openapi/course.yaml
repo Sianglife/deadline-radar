@@ -7,7 +7,7 @@ paths:
         - Course
       operationId: listCourses
       parameters:
-        - $ref: "#/components/parameters/ExpectedCourseAccount"
+        - $ref: "#/components/parameters/ExpectedAccountHeader"
       responses:
         "200":
           description: 查詢成功。沒有課程時，`courses` 為空陣列。
@@ -29,7 +29,7 @@ paths:
         "403":
           $ref: "#/components/responses/LoginRequired"
         "409":
-          $ref: "#/components/responses/CourseAccountChanged"
+          $ref: "#/components/responses/AccountHeaderMismatch"
         "500":
           $ref: "#/components/responses/ServerError"
     patch:
@@ -39,7 +39,7 @@ paths:
         - Course
       operationId: updateCourse
       parameters:
-        - $ref: "#/components/parameters/ExpectedCourseAccount"
+        - $ref: "#/components/parameters/ExpectedAccountHeader"
       requestBody:
         required: true
         content:
@@ -83,7 +83,7 @@ paths:
         "415":
           $ref: "#/components/responses/UnsupportedEncoding"
         "409":
-          $ref: "#/components/responses/CourseAccountChanged"
+          $ref: "#/components/responses/AccountHeaderMismatch"
         "500":
           $ref: "#/components/responses/ServerError"
     delete:
@@ -93,7 +93,7 @@ paths:
         - Course
       operationId: deleteCourse
       parameters:
-        - $ref: "#/components/parameters/ExpectedCourseAccount"
+        - $ref: "#/components/parameters/ExpectedAccountHeader"
       requestBody:
         required: true
         content:
@@ -132,7 +132,7 @@ paths:
         "415":
           $ref: "#/components/responses/UnsupportedEncoding"
         "409":
-          $ref: "#/components/responses/CourseAccountChanged"
+          $ref: "#/components/responses/AccountHeaderMismatch"
         "500":
           $ref: "#/components/responses/ServerError"
   /course/new/:
@@ -191,15 +191,15 @@ paths:
 
 components:
   parameters:
-    ExpectedCourseAccount:
+    ExpectedAccountHeader:
       name: X-Expected-User-Email
       in: header
-      description: 設定頁傳入 GET /user 取得的 userData.email，避免切換帳號後操作其他帳號的課程。舊客戶端可省略。
+      description: 傳入 GET /user 取得的 userData.email，讓請求綁定頁面載入時的帳號。舊客戶端可省略。
       schema:
         $ref: "#/components/schemas/ExpectedUserEmail"
   responses:
-    CourseAccountChanged:
-      description: X-Expected-User-Email 與目前登入帳號不符，請重新載入設定頁。
+    AccountHeaderMismatch:
+      description: X-Expected-User-Email 與目前登入帳號不符，請重新載入頁面。
       content:
         application/json:
           schema:

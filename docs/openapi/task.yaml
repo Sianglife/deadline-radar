@@ -6,6 +6,8 @@ paths:
       tags:
         - Task
       operationId: listTasks
+      parameters:
+        - $ref: "#/components/parameters/ExpectedAccountHeader"
       responses:
         "200":
           description: 查詢成功。沒有任務時，`tasks` 為空陣列。
@@ -26,6 +28,8 @@ paths:
                       $ref: "#/components/schemas/Task"
         "403":
           $ref: "#/components/responses/LoginRequired"
+        "409":
+          $ref: "#/components/responses/AccountHeaderMismatch"
         "500":
           $ref: "#/components/responses/ServerError"
     patch:
@@ -34,6 +38,8 @@ paths:
       tags:
         - Task
       operationId: updateTask
+      parameters:
+        - $ref: "#/components/parameters/ExpectedAccountHeader"
       requestBody:
         required: true
         content:
@@ -97,6 +103,8 @@ paths:
           $ref: "#/components/responses/LoginRequired"
         "404":
           $ref: "#/components/responses/TaskNotFound"
+        "409":
+          $ref: "#/components/responses/AccountHeaderMismatch"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
@@ -109,6 +117,8 @@ paths:
       tags:
         - Task
       operationId: deleteTask
+      parameters:
+        - $ref: "#/components/parameters/ExpectedAccountHeader"
       requestBody:
         required: true
         content:
@@ -142,6 +152,8 @@ paths:
           $ref: "#/components/responses/LoginRequired"
         "404":
           $ref: "#/components/responses/TaskNotFound"
+        "409":
+          $ref: "#/components/responses/AccountHeaderMismatch"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":
@@ -155,6 +167,8 @@ paths:
       tags:
         - Task
       operationId: createTask
+      parameters:
+        - $ref: "#/components/parameters/ExpectedAccountHeader"
       requestBody:
         required: true
         content:
@@ -221,6 +235,8 @@ paths:
                 $ref: "#/components/schemas/HtmlError"
         "403":
           $ref: "#/components/responses/LoginRequired"
+        "409":
+          $ref: "#/components/responses/AccountHeaderMismatch"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "415":

@@ -75,7 +75,16 @@ function frontend(page, responseStatus = () => 200) {
                 }
             };
         },
-        window: { location }
+        window: {
+            location,
+            listeners: {},
+            addEventListener(event, callback) {
+                this.listeners[event] = callback;
+            },
+            dispatchEvent(event) {
+                this.listeners[event.type]?.(event);
+            }
+        }
     });
     for (const match of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
         vm.runInContext(fs.readFileSync(path.join(__dirname, '../public', match[1]), 'utf8'), context);
