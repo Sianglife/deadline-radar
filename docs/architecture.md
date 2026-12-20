@@ -4,7 +4,7 @@
 
 Deadline Radar 將課程、作業與考試整理成日曆及任務清單，透過倒數、到期與逾期文字及顏色提供期限預警，並利用 Chrome Extension 擷取 TronClass 待辦作業。
 
-本文以 `origin/main@b0416d6` 的伺服器及網頁為基準，並納入 `feat/tronclass-course-metadata@fdbcad1` 的 Extension v0.4.0 增量。尚未合併的頁面整合另行標示。
+本文以 `origin/main@b8256ba`（v1.0）為基準，包含前端 API 串接、Extension v0.4.0、正式匯入頁及日曆任務顯示。
 
 ## 2. 系統整體架構
 
@@ -38,20 +38,20 @@ flowchart LR
     REST <--> DB
 ```
 
-Express 同時提供靜態頁面與 REST API。Session Middleware 管理登入狀態，受保護的路由另行檢查身分及資料歸屬；註冊、登入等公開 API 不要求事先登入。圖中呈現系統介面及資料流，並不代表所有前端頁面已完成串接。
+Express 同時提供靜態頁面與 REST API。Session Middleware 管理登入狀態，受保護的路由另行檢查身分及資料歸屬；註冊、登入等公開 API 不要求事先登入。日曆、任務、設定及匯入頁均透過 API 取得或更新使用者的資料。
 
 ## 3. 前端模組
 
 | 模組 | 目前 main 的行為 |
 | --- | --- |
-| `index.html`、`calendar.js` | 顯示月曆及日期操作，尚未串接資料庫任務 |
-| `login.html`、`signup.html` | 登入與註冊表單及前端驗證，提交仍待接上後端 |
-| `tasks.html`、`tasks.js` | 任務與課程選擇的頁面互動，含排序、倒數及顏色提示 |
-| `settings.html`、`settings.js` | 會員偏好及課程管理介面，儲存尚未接上 API |
+| `index.html`、`calendar.js` | 向 `/user` 確認帳號，再從 `/task/` 取得任務，依台灣日期顯示在月曆 |
+| `login.html`、`signup.html` | 表單驗證、註冊及登入 API 串接 |
+| `tasks.html`、`tasks.js` | 課程與任務 API 串接、任務 CRUD、排序及依個人偏好顯示期限預警 |
+| `settings.html`、`settings.js` | 查詢會員資料、修改名稱與預警天數、課程 CRUD |
 | `task-time.js` | 共用日期轉換及台灣時間顯示 |
-| `import.html` | 從隱藏欄位接收作業陣列並顯示預覽 |
+| `import.html`、`import.js` | 接收作業陣列、預覽、確認登入帳號、送出 Import API 及顯示結果 |
 
-待整合項目：[PR #20](https://github.com/Sianglife/deadline-radar/pull/20)（登入、註冊、設定及課程管理）、[PR #22](https://github.com/Sianglife/deadline-radar/pull/22)（課程與任務管理）、[PR #13](https://github.com/Sianglife/deadline-radar/pull/13)（預覽確認後送出匯入 API）。三者在本文基準均未合併。
+相關整合已透過 PR #20（帳號、設定及課程）、#22（任務及課程）、#23（Extension v0.4.0）、#24（正式匯入頁）及 #26（日曆任務顯示）合入 main。
 
 ## 4. 後端模組
 
@@ -124,9 +124,13 @@ flowchart TD
     J -->|確認| I
     I --> K["等待目標預覽頁並傳遞資料"]
     K --> L["預覽頁接收並顯示資料"]
-    L -.->|確認後送出，PR 13 待整合| M["POST /import/tronclass"]
-    M --> N["Session、來源及批次資料驗證"]
-    N --> O["依來源識別鍵新增或更新"]
+    L --> Q{"確認登入帳號及預覽內容"}
+    Q -->|未登入| R["開啟登入頁，回預覽重新檢查"]
+    R --> Q
+    Q -->|確認匯入| M["POST /import/tronclass"]
+    M --> N{"Session、Origin、帳號及資料驗證"}
+    N -->|未通過| S["保留預覽並提示錯誤"]
+    N -->|通過| O["依來源識別鍵新增或更新"]
     O --> P[("MongoDB")]
 ```
 
@@ -146,11 +150,12 @@ Payload 只包含 `id`、`course_id`、`course_name`、`title`、`end_time`、`t
 
 課程依 `owner`、`source`、`externalCourseId` 識別；任務依 `owner`、`source`、`course_id`、`type`、`externalId` 識別。課名用於顯示，不作為去重依據。重匯可更新來源名稱、標題及截止時間，並保留使用者描述。每筆資料以 Transaction 處理，批次中途失敗可能已有部分資料寫入。
 
-預覽頁至 API 的確認流程仍在 PR #13，尚未完成正式環境端到端寫入驗收。
+預覽頁先以 `/user` 取得登入帳號，送出前再次核對，並在請求附上 `X-Expected-User-Email`。後端與 Session 帳號比對，不符回傳 `409`，整批不寫入。未登入或帳號切換時保留預覽供使用者重新確認，避免誤匯入其他帳號。正式環境端到端寫入仍待驗收。
 
 ## 7. 身分驗證、安全與資料一致性
 
 - **帳號及 Session：** 使用 bcrypt 雜湊密碼，登入後更新 Session ID。Cookie 使用 `HttpOnly`、`SameSite=Lax`，正式環境設為 `Secure`。
+- **帳號核對：** 課程查詢／修改／刪除、任務 CRUD 及 Import API 接受選填 `X-Expected-User-Email`；新增課程及修改個人設定要求 Body 的 `expected_user_email`。不符時回傳 `409`。資料歸屬仍由 Session 決定。
 - **資料隔離：** 受保護路由檢查 Session，依使用者歸屬查詢及修改資料；新增或移動任務時驗證目標課程歸屬。
 - **來源與輸入驗證：** 登入、登出及匯入檢查 `Origin`，僅在缺少時取 `Referer` 的 origin。伺服器驗證 ID、欄位型別、截止日期及匯入大小。
 - **外部資料處理：** Extension 與預覽頁使用 `textContent` 顯示外部文字。TronClass 登入留在原網站，匯入 Payload 不包含學校帳密或 Session 憑證。
@@ -175,4 +180,4 @@ Express 等待主要 MongoDB 連線、Email 唯一索引、TronClass partial uni
 | Render 首次載入 | 實測首次跳轉可能等待較久，甚至須待網站載入後重新操作；推測與 Cold Start 有關，尚未確認原因。 |
 | 期限預警 | 已取消 Email 通知與每日掃描。現行警示以倒數及顏色為主；`notified` 為保留欄位，後端仍維護其狀態，但不代表會發送通知。 |
 | 匯入驗收 | Render 與 localhost 已完成預覽交接實測；正式環境端到端寫入仍待驗收。 |
-| 測試範圍 | 2026/12/17 本機測試 219 通過、0 失敗、1 跳過；本次未重跑真實 MongoDB 整合測試。 |
+| 測試範圍 | 最新本機測試紀錄為 261 項、260 通過、0 失敗、1 跳過；文件測試 11 通過。本次未重跑真實 MongoDB 整合測試。 |

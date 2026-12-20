@@ -15,14 +15,14 @@ Render 首次載入可能需要較長時間。下列功能狀態以目前開發�
 
 | 功能 | 目前狀態 |
 | --- | --- |
-| 會員註冊與登入 | 已提供註冊、登入、登出及個人資料 API；表單提交整合見 [PR #20](https://github.com/Sianglife/deadline-radar/pull/20)。 |
-| 日曆 | 已提供月曆及日期操作介面，尚未串接資料庫任務。 |
-| 課程、作業及考試管理 | 已提供課程與任務 CRUD API 及頁面互動；前後端串接見 [PR #20](https://github.com/Sianglife/deadline-radar/pull/20) 與 [PR #22](https://github.com/Sianglife/deadline-radar/pull/22)。 |
-| 期限預警 | 已提供倒數、逾期文字及顏色提示，後端支援 0–7 天預警設定；個人設定與任務頁的串接仍待完成。 |
-| TronClass 作業匯入 | 已提供 Extension、預覽頁及匯入 API；預覽確認後送出 API 的流程見 [PR #13](https://github.com/Sianglife/deadline-radar/pull/13)。 |
-| 課程識別資訊 | 本分支 Extension v0.4.0 已支援學年度、學期及系級班別的名稱組合；main 基準版本為 v0.3.0。 |
+| 會員註冊與登入 | 註冊、登入、登出與個人資料頁已串接 API，使用 Session 管理登入狀態。 |
+| 日曆 | 從 API 讀取登入使用者的任務，依台灣日期顯示於月曆。 |
+| 課程、作業及考試管理 | 設定與任務頁已串接課程、任務 CRUD API，支援新增、查詢、修改及刪除。 |
+| 期限預警 | 設定頁可儲存 0–7 天預警設定，任務頁讀取使用者偏好並顯示倒數、逾期文字及顏色提示。 |
+| TronClass 作業匯入 | Extension 傳遞作業至正式匯入頁，使用者確認登入帳號及預覽內容後，由頁面呼叫 Import API 並顯示結果。 |
+| 課程識別資訊 | Render 與 localhost Extension v0.4.0 均支援學年度、學期及系級班別的名稱組合。 |
 
-以上以 `main@b0416d6` 及本分支 Extension v0.4.0 為基準，PR #13、#20、#22 尚未合併。
+以上以 `main@b8256ba` 為基準，包含已合併的前端 API 整合、Extension v0.4.0、匯入頁及日曆功能。期末版本見 [v1.0 Release](https://github.com/Sianglife/deadline-radar/releases/tag/v1.0)。
 
 ## 操作畫面
 
@@ -52,7 +52,7 @@ flowchart LR
     APP --> DB[(MongoDB Atlas)]
 ```
 
-Express 同時提供靜態網頁與 API，MongoDB 儲存會員、課程、任務及 Session 資料。圖中 REST API 為系統介面，部分頁面串接仍待整合。詳細模組、資料流程及關聯見[系統架構](docs/architecture.md)。
+Express 同時提供靜態網頁與 API，MongoDB 儲存會員、課程、任務及 Session 資料。日曆、任務、設定及匯入頁透過 REST API 讀寫登入使用者的資料。詳細模組、資料流程及關聯見[系統架構](docs/architecture.md)。
 
 ## 專案目錄
 
@@ -123,7 +123,7 @@ npm start
 
 v0.4.0 會補充可取得的課程資訊，例如「資料庫系統（115-1 資工3B）」，並以課名、作業標題及台灣時間三層顯示。擷取範圍限於 TronClass 待辦 API 回傳的 `homework`，不包含完整修課紀錄或所有歷史作業。
 
-Render 首次跳轉可能較慢。交接等待上限為 60 秒，期間請保持 Extension popup 開啟；若逾時，待網站載入完成後重新操作。詳細步驟見 [TronClass PoC](poc/tronclass/README.md)。目前已驗證預覽資料交接，正式匯入寫入流程仍待整合驗收。
+Render 首次跳轉可能較慢。交接等待上限為 60 秒，期間請保持 Extension popup 開啟；若逾時，待網站載入完成後重新操作。詳細步驟見 [TronClass PoC](poc/tronclass/README.md)。預覽頁會顯示目前登入帳號；確認後送出匯入請求，並顯示新增、更新、未變更及略過筆數。若登入已過期或帳號變更，須重新確認。正式環境的完整寫入流程仍待驗收。
 
 ## API 文件摘要
 
@@ -154,10 +154,13 @@ Render 首次跳轉可能較慢。交接等待上限為 60 秒，期間請保持
 
 登入、登出及匯入須通過 `Origin` 驗證；僅在缺少 `Origin` 時才檢查 `Referer` 的 origin。非瀏覽器客戶端須自行提供受信任來源，例如 `Origin: http://localhost:3000`。詳細規則見 Swagger UI。新增或修改路由時應同步更新 `docs/openapi/*.yaml`。
 
+目前共 15 個 API 端點。新增課程及修改個人設定須在 Body 附上 `expected_user_email`；課程查詢／修改／刪除、任務 CRUD 及匯入可在 Header 附上 `X-Expected-User-Email`。帳號不符時回傳 `409`，詳細規則見[資料庫設計](docs/data-schema.md)。
+
 ### TronClass Import API
 
 `POST /import/tronclass` 接受 `{ "items": [...] }`，每筆作業包含 `id`、`course_id`、`course_name`、`title`、`end_time`、`type`。
 
+- 預覽頁送出 `X-Expected-User-Email`，後端與 Session 帳號比對，不符時回傳 `409` 並拒絕寫入；其他 API 客戶端可省略此 Header。
 - 每批最多 200 筆，JSON 最多 256 KiB。課名與標題去除首尾空白後分別最多 200、300 個 Unicode 字元。
 - Extension 只傳送 `homework`；API 略過其他非空字串類型並計入 `tasksSkipped`。無效必要欄位或批次識別鍵衝突會拒絕整批。
 - 依會員與來源識別鍵新增或更新資料，不合併同名手動課程；重匯保留使用者描述，來源消失不會自動刪除本地資料。
@@ -173,7 +176,7 @@ npm run docs:check
 node --test test/tronclass-extension.test.js
 ```
 
-2026/12/17 本機測試紀錄：220 項測試，**219 通過、0 失敗、1 跳過**，其中 Extension 的 10 項測試均通過。預設測試使用隔離的資料庫替身與 Session MemoryStore，不使用應用程式的 `MONGO_URI`。
+最新本機測試紀錄（由組員提供）：`npm test` 共 261 項，**260 通過、0 失敗、1 跳過**；`npm run docs:check` 共 11 項通過。預設測試使用隔離的資料庫替身與 Session MemoryStore，不使用應用程式的 `MONGO_URI`。
 
 跳過項目為真實 MongoDB replica-set 整合測試。設定專用測試叢集的 `TEST_MONGO_URI` 後，可執行 `npm run test:integration`；測試會建立並清理獨立測試資料庫。原 README 記錄 2026/12/14 作者已確認當時的 MongoDB 整合測試全數通過，本次未重新執行該項測試。
 

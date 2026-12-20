@@ -6,15 +6,15 @@ Deadline Radar 的後端使用 MongoDB Atlas 作為雲端資料庫，透過 Node
 
 資料庫主要負責儲存使用者帳號、個人提醒設定、課程及截止事項，並透過使用者身分驗證與資料關聯，管理不同使用者的學業資料。
 
-> 最後更新：2026/12/10
+> 最後更新：2026/12/20
 >
-> 後端實作參考版本：[`feat/backend`（commit `3c1b708`）](https://github.com/Sianglife/deadline-radar/tree/3c1b708)
+> 實作基準：[`main`（commit `b8256ba`，v1.0）](https://github.com/Sianglife/deadline-radar/tree/b8256ba)；早期後端設計參考 `3c1b708`。
 >
 > 原資料設計與 TronClass PoC 參考版本：[`main`（commit `13e5f8a`）](https://github.com/Sianglife/deadline-radar/tree/13e5f8a)，僅作為設計來源，不代表目前主分支版本。
 >
-> 本文件依據既有資料庫設計、MongoDB Compass 範例資料及上述 backend 版本的程式與測試整理。基本後端 API、Email 唯一索引、課程與任務的 Transaction 機制及登入安全改善已實作。TronClass 正式匯入 API 於該參考版本尚未實作；本次 `feat/backend-tronclass-import` 分支的實作增量見第 9 節。
+> 本文件依據既有資料庫設計、MongoDB Compass 範例資料及最新 main 的程式與測試整理。基本 API、Email 唯一索引、Transaction、登入安全改善及 TronClass Import API 均已合入 main。匯入擴充欄位見第 9 節。
 >
-> 本文的「已實作／已完成」指 backend 參考版本已有對應程式碼；測試結果另行標示，不代表已合入主分支或通過真實資料庫及部署驗收。實作進度與待驗收事項詳見第 8 節。
+> 本文的「已實作／已完成」指 main 已有對應程式碼；測試結果另行標示，真實資料庫及部署驗收另行確認。實作進度與待驗收事項詳見第 8 節。
 
 ### 1.1 使用技術
 
@@ -79,7 +79,7 @@ backend 目前於以下操作使用 MongoDB Transaction：
 
 新增任務及變更任務所屬課程時，後端在 Transaction 內更新目標課程的 `_taskRevision`，使任務寫入與刪課 Transaction 能透過寫入衝突機制協調，避免併發操作造成孤立任務。
 
-環境須為支援 Transaction 的 replica set 或 sharded cluster，standalone MongoDB 不支援上述流程。MongoDB Atlas 可提供相容架構，本機測試環境亦須使用相容配置；實際部署及 Transaction 結果仍待整合測試確認。
+環境須為支援 Transaction 的 replica set 或 sharded cluster，standalone MongoDB 不支援上述流程。MongoDB Atlas 可提供相容架構，本機測試環境亦須使用相容配置。真實 Transaction 的歷史驗收紀錄見第 8.1 節，現行正式部署仍待驗收。
 
 ### 1.3 環境變數
 
@@ -118,7 +118,7 @@ backend 目前於以下操作使用 MongoDB Transaction：
 | --- | --- | --- | --- |
 | `_id` | ObjectId | 使用者識別碼 | 自動產生 |
 | `name` | String | 使用者名稱 | 無 |
-| `email` | String | 登入帳號及通知地址 | 無 |
+| `email` | String | 登入帳號及資料歸屬識別 | 無 |
 | `passwdHash` | String | 經 bcrypt 雜湊處理的密碼 | 無 |
 | `preference` | Number | 提前提醒天數 | 無 |
 | `createdAt` | Date | 帳號建立時間 | 建立時的時間 |
@@ -139,7 +139,7 @@ backend 目前於以下操作使用 MongoDB Transaction：
 
 > 實作備註：backend 於 Server 啟動時建立 `users.email` 唯一索引，成功後才開始接收請求。註冊流程將重複 Email 或資料庫重複鍵錯誤（`11000`）轉為 HTTP 400，訊息為 `email already exists`。
 >
-> 此機制已於 backend 分支實作，併發註冊仍待實際整合測試。Email 格式及大小寫正規化政策尚待確認；若調整，須同步考量登入查詢、唯一索引及 `owner` 資料關聯。
+> 此機制已合入 main，2026/12/14 作者確認當時的真實併發註冊測試通過。現行 Email 保留大小寫；如未來調整正規化政策，須同步考量登入查詢、唯一索引及 `owner` 資料關聯。
 
 ### 2.2 courses
 
@@ -191,6 +191,7 @@ backend 目前於以下操作使用 MongoDB Transaction：
 | `description` | String | 任務說明 | `""` |
 | `type` | String | 任務類型 | 無 |
 | `owner` | String | 所屬使用者的 Email | 由 Session 取得 |
+| `notified` | Boolean（選填，保留） | 原通知狀態欄位，詳見第 4.4 節 | 可省略 |
 | `createAt` | Date | 任務建立時間 | 建立時的時間 |
 | `updateAt` | Date / Null | 最後更新時間 | `null` |
 
@@ -377,13 +378,11 @@ MongoDB 的 BSON Date 以 UTC 時間為基準儲存，前端顯示時再轉換�
 
 目前保留後端既有欄位命名，若後續統一命名，須同步調整相關程式及範例資料。
 
-### 4.4 Email 提醒排程（規劃中）
+### 4.4 期限預警與 Email 排程（原規劃，已取消）
 
-依團隊功能規劃，後端預計每日 08:30 掃描任務，依使用者的 `preference` 設定判斷是否寄送 Email 提醒。
+原先規劃每日 08:30 掃描任務及寄送 Email，團隊已取消此功能；目前以 `users.preference`（0–7 天）及前端倒數、顏色與逾期提示提供預警。日曆依台灣日期顯示資料庫任務。
 
-建議排程明確使用 `Asia/Taipei` 時區，避免部署環境的預設時區影響寄送時間。
-
-目前提醒排程及寄送條件尚未實作完成。
+`tasks.notified` 為選填保留欄位（Boolean）。新建手動及匯入任務可省略；重匯使截止時間延後時，後端仍將其設為 `false`。目前沒有寄信排程或通知發送。
 
 ## 5. API 與資料庫欄位對應
 
@@ -407,9 +406,9 @@ MongoDB 的 BSON Date 以 UTC 時間為基準儲存，前端顯示時再轉換�
 
 `owner` 由後端依登入 Session 取得，不應直接信任前端傳入的使用者識別資訊。`_taskRevision` 由後端內部維護，不作為前端輸入欄位。
 
-修改名稱或提醒設定時，請另外傳入 `GET /user` 回傳的 `userData.email` 作為 `expected_user_email`。後端會在寫入前比對目前的登入帳號，缺漏或比對失敗時回傳 `409`。
+新增課程或修改名稱、預警設定時，須傳入 `GET /user` 回傳的 `userData.email` 作為 Body 的 `expected_user_email`，缺漏或比對失敗時回傳 `409`。課程查詢／修改／刪除、任務 CRUD 及匯入接受選填 Header `X-Expected-User-Email`，提供但與 Session 不符時回傳 `409`。這些欄位僅用於帳號核對，owner 仍以 Session 為準。
 
-本節僅記錄與資料庫欄位相關的轉換方式，完整 API Request、Response 及 HTTP Status Code 由 backend 的 `docs/openapi/` 維護。
+本節僅記錄與資料庫欄位相關的轉換方式，完整 API Request、Response 及 HTTP Status Code 由 `docs/openapi/` 維護，現行共 15 個端點。
 
 部署環境提供以下 API 文件：
 
@@ -508,7 +507,7 @@ Date 格式：
 
 上述帳號及密碼皆為公開的合成測試資料，僅供開發環境使用，不得作為正式環境的登入帳號。
 
-測試期間應停用實際 Email 寄送功能，或使用獨立的郵件測試環境。
+目前無 Email 寄送功能；測試應使用獨立開發資料庫。
 
 ### 6.6 資料匯入方式
 
@@ -545,7 +544,7 @@ MONGO_DB_NAME=deadline_radar_test
 
 此設定僅切換業務資料庫；Session 仍存於同一 `MONGO_URI` 的 `session.sessions`，須另行確認環境隔離。
 
-`npm run test:integration` 不讀取這份 `.env`，也不使用上述手動匯入的固定資料庫。請透過執行環境提供專用的 `TEST_MONGO_URI`，由測試自行建立資料與隨機命名的資料庫，結束後刪除；未設定時會跳過。Email 提醒尚未實作，後續加入時仍須維持測試隔離。
+`npm run test:integration` 不讀取這份 `.env`，也不使用上述手動匯入的固定資料庫。請透過執行環境提供專用的 `TEST_MONGO_URI`，由測試自行建立資料與隨機命名的資料庫，結束後刪除；未設定時會跳過。原規劃 Email 提醒功能已取消。
 
 資料庫須符合第 1.2 節的 Transaction 支援要求。僅設定 `MONGO_DB_NAME` 不會使 standalone MongoDB 支援新增任務、變更任務所屬課程及刪除課程所需的 Transaction 機制。
 
@@ -586,7 +585,7 @@ MONGO_DB_NAME=deadline_radar_test
 
 ## 8. 實作進度及待確認事項
 
-以下依 backend commit `3c1b708` 整理目前實作進度及後續改善事項。「已實作／已完成」表示 backend 分支已有對應程式碼；隔離測試與真實資料庫、部署驗收分開記錄。
+以下依 main commit `b8256ba` 整理目前實作進度及後續改善事項，隔離測試與真實資料庫、部署驗收分開記錄。
 
 | 項目 | 目前狀態 | 待確認／後續建議 |
 | --- | --- | --- |
@@ -595,7 +594,7 @@ MONGO_DB_NAME=deadline_radar_test
 | 課程級聯刪除 | 已實作 Transaction，隔離及真實資料庫整合測試通過 | 2026/12/14 作者確認真實 Transaction、關聯任務刪除及 rollback 驗證通過 |
 | 任務寫入 Transaction | 已實作，隔離及真實資料庫整合測試通過 | 2026/12/14 作者確認真實新增任務、變更課程與刪課的併發操作驗證通過 |
 | `_taskRevision` | 已實作 | 維持內部欄位用途，既有資料無須遷移 |
-| 任務完成狀態 | 尚未實作 | 評估是否新增完成狀態，避免已完成任務持續收到提醒 |
+| 任務完成狀態 | 尚未實作 | 評估是否新增完成狀態，供介面區分已完成與未完成任務 |
 | 時間戳記命名 | 已實作，命名尚未統一 | 保留既有命名；若統一須同步修改程式及範例資料 |
 | Collection 驗證 | 已有程式輸入驗證 | 尚未使用 MongoDB Schema Validation，後續視需求評估 |
 | Session Store 生命週期 | 已完成，隔離及真實資料庫整合測試通過 | 真實 Session 資料相容性、登入登出及 TTL 索引已驗證；部署環境生命週期仍待驗收 |
@@ -603,18 +602,18 @@ MONGO_DB_NAME=deadline_radar_test
 | Session Cookie 部署設定 | 程式與代理測試已完成 | production 已設 trust proxy=1；真實 Render HTTPS／Secure Cookie 仍待部署驗收 |
 | 失效帳號 Session | 待改善 | 確認帳號重置或刪除後的 Session 撤銷策略 |
 | 登入失敗回應 | 已完成，隔離測試通過 | 帳號不存在及密碼錯誤均為 403 login failed |
-| API 文件 | 已完成 14 個端點的 Swagger / OpenAPI，文件測試通過 | 已補充登入／登出來源 Header 參數；後續修改須同步契約 |
-| Email 提醒 | 尚未實作完成 | 確認掃描條件、寄送時間及重複寄送處理方式 |
+| API 文件 | 已完成 15 個端點的 Swagger / OpenAPI，文件測試通過 | 已補充來源驗證及帳號核對參數；後續修改須同步契約 |
+| Email 提醒及每日排程 | 原規劃，已取消 | 現行使用網頁倒數與顏色預警 |
 | Seed Script | 尚未實作 | 評估新增自動化資料初始化程式 |
-| TronClass 匯入 | 已完成研究、PoC 及資料設計 | 待實作正式 Import API、唯一索引及前端預覽整合 |
+| TronClass 匯入 | Import API、唯一索引、Extension v0.4.0 及正式預覽頁均已合併 | 正式環境完整寫入待人工驗收 |
 
 ### 8.1 資料庫及部署驗收項目
 
-歷史紀錄：2026/12/10 於上述 backend 參考版本執行 `npm test`：152 項通過、0 項失敗、1 項 MongoDB 整合測試跳過。當時未提供 `TEST_MONGO_URI`，沒有連線真實資料庫或操作部署環境。
+歷史紀錄：2026/12/10 於早期 backend 參考版本 `3c1b708` 執行 `npm test`：152 項通過、0 項失敗、1 項 MongoDB 整合測試跳過。當時未提供 `TEST_MONGO_URI`，沒有連線真實資料庫或操作部署環境。
 
-最新驗證（2026/12/14）：作者確認 MongoDB replica-set 整合測試已全數通過，涵蓋真實索引、Transaction、資料隔離、Session 資料相容性、登入登出及 TronClass 併發匯入與重試。
+歷史真實資料庫驗證（2026/12/14）：作者確認 MongoDB replica-set 整合測試已全數通過，涵蓋真實索引、Transaction、資料隔離、Session 資料相容性、登入登出及 TronClass 併發匯入與重試。
 
-已通過的隔離測試包含輸入驗證、日期處理、跨帳號權限、Transaction 替身的 rollback 與併發情境、真實 HTTP／MemoryStore 的登入登出與 Session ID 更新、HTTPS 代理 Cookie，以及啟停流程。OpenAPI 驗證與文件覆蓋的 10 項測試也包含於此次 `npm test`。
+已通過的隔離測試包含輸入驗證、日期處理、跨帳號權限、Transaction 替身的 rollback 與併發情境、真實 HTTP／MemoryStore 的登入登出與 Session ID 更新、HTTPS 代理 Cookie，以及啟停流程。最新本機測試紀錄（組員提供）：`npm test` 共 261 項，260 通過、0 失敗、1 跳過；`npm run docs:check` 共 11 項通過。跳過真實 MongoDB replica-set 整合測試，本次未重新執行。
 
 以下核取方塊專指真實資料庫或部署環境驗收，隔離測試通過不視為這些項目完成。須於獨立測試環境執行，不得直接修改正式資料庫進行測試。
 
@@ -641,13 +640,13 @@ npm run test:integration
 
 真實 MongoDB Transaction 及 Session 資料相容性已通過整合測試；Render 部署與其餘未勾選項目仍待驗收。
 
-## 9. TronClass 匯入擴充（本次分支）
+## 9. TronClass 匯入擴充（已實作）
 
-為減少使用者手動輸入課程及截止事項的時間，系統規劃支援 TronClass 資料匯入功能。
+為減少使用者手動輸入課程及截止事項的時間，系統支援 TronClass 待辦作業匯入。
 
-目前已完成技術可行性研究、概念驗證（PoC）及資料匯入設計，建議透過 Chrome Extension 取得使用者已登入的 TronClass 待辦資料。
+目前已完成技術可行性研究、概念驗證（PoC）及資料匯入設計，透過 Chrome Extension 取得使用者已登入的 TronClass 待辦資料。
 
-`feat/backend-tronclass-import` 已實作 `POST /import/tronclass`、資料驗證、課程／任務 upsert 及下述來源欄位。2026/12/14 作者確認真實資料庫整合測試已全數通過；正式前端預覽與部署仍須另外完成，尚未變更 PoC 的資料傳遞流程。
+main 已整合 `POST /import/tronclass`、資料驗證、課程／任務 upsert、來源欄位及正式匯入頁。Extension v0.4.0 仍傳送六欄位 Payload，僅補充課名。2026/12/14 作者確認當時的真實資料庫整合測試通過；現行正式部署的完整匯入寫入仍待驗收。
 
 ### 9.1 設計原則
 
@@ -700,13 +699,13 @@ TronClass 原始識別碼經驗證後統一轉換為 String 儲存，避免不�
 
 本次實作每筆課程及任務共用一個 Transaction，並在課程上遞增 `_taskRevision` 以協調刪課。整批先驗證，之後逐筆提交；中途失敗可能保留先前提交的項目，可重試整批。重複鍵錯誤在原 Transaction 結束後，以新 Transaction 重試，最多三次嘗試。
 
-Server 啟動時建立 PR #8 的兩個 partial unique indexes：課程為 `owner + source + externalCourseId`，任務為 `owner + source + course_id + type + externalId`，僅索引有效字串外部 ID 的 TronClass 資料；建立失敗會阻止啟動，不自動清除重複資料。
+Server 啟動時建立 PR #8 的兩個 partial unique indexes：課程為 `owner + source + externalCourseId`，任務為 `owner + source + course_id + type + externalId`，partial filter 限制 `source: 'tronclass'` 且對應外部 ID 型別為 String；建立失敗會阻止啟動，不自動清除重複資料。
 
 每批限制 200 筆及 256 KiB，名稱與標題去除首尾空白後最多 200、300 個 Unicode 字元。同批相同課程 ID 的名稱不一致或任務識別鍵內容矛盾，整批回傳 400，不寫入資料庫。重匯時更新來源名稱、標題與截止時間，保留 description；沒有內容變更時只更新 syncedAt，不更新 updateAt。
 
 ### 9.5 相關設計文件
 
-本次分支的 API 契約及錯誤回應見 [Import OpenAPI](./openapi/import.yaml)；手動驗證方式見 [README](../README.md#tronclass-匯入)。隔離測試不等同真實 MongoDB 或部署驗收。
+現行 API 契約及錯誤回應見 [Import OpenAPI](./openapi/import.yaml)；手動驗證方式見 [README](../README.md#tronclass-import-api)。隔離測試不等同真實 MongoDB 或部署驗收。
 
 詳細技術研究及匯入規格請參考：
 
