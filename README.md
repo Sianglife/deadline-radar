@@ -24,9 +24,24 @@ Render 首次載入可能需要較長時間。下列功能狀態以目前開發�
 
 以上以 `main@b8256ba` 為基準，包含已合併的前端 API 整合、Extension v0.4.0、匯入頁及日曆功能。期末版本見 [v1.0 Release](https://github.com/Sianglife/deadline-radar/releases/tag/v1.0)。
 
+期限預警採用網頁倒數及顏色提示。原規劃的 Email 通知及每日排程已取消，系統也沒有背景自動同步 TronClass。
+
 ## 操作畫面
 
-<!-- 待補實際截圖：日曆首頁、任務管理、TronClass Extension、匯入預覽；視需要補登入與設定頁。請使用測試資料並移除可識別資訊。 -->
+### 行事曆與期限預警
+![行事曆首頁](docs/images/calendar.png)
+
+### 作業與考試管理
+![任務管理](docs/images/tasks.png)
+
+### 個人設定與課程管理
+![個人設定與課程管理頁面](docs/images/settings.png)
+
+### TronClass 作業匯入
+![TronClass Extension](docs/images/tronclass-extension.png)
+
+![TronClass 匯入預覽頁](docs/images/import-preview.png)
+
 
 ## 技術選型
 
