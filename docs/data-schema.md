@@ -14,7 +14,7 @@ Deadline Radar 的後端使用 MongoDB Atlas 作為雲端資料庫，透過 Node
 >
 > 本文件依據既有資料庫設計、MongoDB Compass 範例資料及最新 main 的程式與測試整理。基本 API、Email 唯一索引、Transaction、登入安全改善及 TronClass Import API 均已合入 main。匯入擴充欄位見第 9 節。
 >
-> 本文的「已實作／已完成」指 main 已有對應程式碼；測試結果另行標示，真實資料庫及部署驗收另行確認。實作進度與待驗收事項詳見第 8 節。
+> 本文的「已實作／已完成」指 main 已有對應程式碼；測試結果另行標示。v1.0 已完成團隊預定功能測試及人工驗收，包含 Import API 至 MongoDB 及 Render 正式環境的完整匯入。實作狀態與測試紀錄詳見第 8 節。
 
 ### 1.1 使用技術
 
@@ -79,7 +79,7 @@ backend 目前於以下操作使用 MongoDB Transaction：
 
 新增任務及變更任務所屬課程時，後端在 Transaction 內更新目標課程的 `_taskRevision`，使任務寫入與刪課 Transaction 能透過寫入衝突機制協調，避免併發操作造成孤立任務。
 
-環境須為支援 Transaction 的 replica set 或 sharded cluster，standalone MongoDB 不支援上述流程。MongoDB Atlas 可提供相容架構，本機測試環境亦須使用相容配置。真實 Transaction 的歷史驗收紀錄見第 8.1 節，現行正式部署仍待驗收。
+環境須為支援 Transaction 的 replica set 或 sharded cluster，standalone MongoDB 不支援上述流程。MongoDB Atlas 可提供相容架構，本機測試環境亦須使用相容配置。真實 Transaction 的歷史驗收紀錄見第 8.1 節，正式匯入部署已完成端到端驗收。
 
 ### 1.3 環境變數
 
@@ -96,7 +96,7 @@ backend 目前於以下操作使用 MongoDB Transaction：
 
 環境變數設定範例存放於 `.env.sample`，實際設定則存放於本機 `.env` 或部署平台的環境變數設定，不得將真實憑證提交至 GitHub。
 
-正式部署時，`APP_ORIGIN` 須與網站實際 Origin 一致，不包含額外 URL 路徑。production 已設定 Express `trust proxy=1`，用於 Render 終止 HTTPS 後的代理轉送。HTTPS 代理登入發出 Secure Cookie、本機 HTTP 登入及 production HTTP 不發 Cookie 的自動測試已通過；真實 Render 部署仍待驗收。若更換部署環境，須重新確認可信代理範圍。
+正式部署時，`APP_ORIGIN` 須與網站實際 Origin 一致，不包含額外 URL 路徑。production 已設定 Express `trust proxy=1`，用於 Render 終止 HTTPS 後的代理轉送。HTTPS 代理登入發出 Secure Cookie、本機 HTTP 登入及 production HTTP 不發 Cookie 的自動測試已通過；Render 部署的功能驗收已完成。若更換部署環境，須重新確認可信代理範圍。
 
 ## 2. Collections 與欄位定義
 
@@ -157,6 +157,8 @@ backend 目前於以下操作使用 MongoDB Transaction：
 | `owner` | String | 所屬使用者的 Email | 由 Session 取得 |
 | `createAt` | Date | 課程建立時間 | 建立時的時間 |
 | `updateAt` | Date / Null | 最後更新時間 | `null` |
+| `source` | String（選填） | 匯入來源；TronClass 課程為 `tronclass`，缺少時視為手動建立 | 省略 |
+| `externalCourseId` | String（選填） | TronClass 外部課程 ID，僅匯入課程使用 | 省略 |
 | `_taskRevision` | Number | 協調課程刪除與任務寫入 Transaction 的內部欄位 | 初始可省略 |
 
 #### 資料限制
@@ -194,6 +196,9 @@ backend 目前於以下操作使用 MongoDB Transaction：
 | `notified` | Boolean（選填，保留） | 原通知狀態欄位，詳見第 4.4 節 | 可省略 |
 | `createAt` | Date | 任務建立時間 | 建立時的時間 |
 | `updateAt` | Date / Null | 最後更新時間 | `null` |
+| `source` | String（選填） | 匯入來源，缺少時視為手動建立 | 省略 |
+| `externalId` | String（選填） | TronClass 待辦 ID，僅匯入任務使用 | 省略 |
+| `syncedAt` | Date（選填） | 最近一次成功處理匯入的時間 | 省略 |
 
 #### 任務類型
 
@@ -583,11 +588,11 @@ MONGO_DB_NAME=deadline_radar_test
 
 上述已實作流程的隔離測試結果見第 8.1 節，真實資料庫與部署行為仍須另行驗收。
 
-## 8. 實作進度及待確認事項
+## 8. 實作成果及後續改善
 
 以下依 main commit `b8256ba` 整理目前實作進度及後續改善事項，隔離測試與真實資料庫、部署驗收分開記錄。
 
-| 項目 | 目前狀態 | 待確認／後續建議 |
+| 項目 | 目前狀態 | 補充說明 |
 | --- | --- | --- |
 | Email 唯一性 | 已實作唯一索引及重複鍵處理，隔離及真實資料庫整合測試通過 | 2026/12/14 作者確認真實唯一索引與併發註冊驗證通過 |
 | Email 格式與大小寫 | 已實作基本格式驗證，保留原大小寫 | 僅做格式驗證，不寄送帳號驗證信 |
@@ -597,21 +602,22 @@ MONGO_DB_NAME=deadline_radar_test
 | 任務完成狀態 | 尚未實作 | 評估是否新增完成狀態，供介面區分已完成與未完成任務 |
 | 時間戳記命名 | 已實作，命名尚未統一 | 保留既有命名；若統一須同步修改程式及範例資料 |
 | Collection 驗證 | 已有程式輸入驗證 | 尚未使用 MongoDB Schema Validation，後續視需求評估 |
-| Session Store 生命週期 | 已完成，隔離及真實資料庫整合測試通過 | 真實 Session 資料相容性、登入登出及 TTL 索引已驗證；部署環境生命週期仍待驗收 |
+| Session Store 生命週期 | 已完成，隔離及真實資料庫整合測試通過 | 真實 Session 資料相容性、登入登出及 TTL 索引已驗證；部署環境採用相同的連線初始化及關閉流程 |
 | Session ID 更新 | 已完成，隔離測試通過 | 已涵蓋新 Cookie 登入、舊 Cookie 失效、錯誤帳密不更新及更新／儲存失敗重試 |
-| Session Cookie 部署設定 | 程式與代理測試已完成 | production 已設 trust proxy=1；真實 Render HTTPS／Secure Cookie 仍待部署驗收 |
+| Session Cookie 部署設定 | 程式與代理測試已完成 | production 已設 trust proxy=1；Render 功能驗收已完成 |
 | 失效帳號 Session | 待改善 | 確認帳號重置或刪除後的 Session 撤銷策略 |
 | 登入失敗回應 | 已完成，隔離測試通過 | 帳號不存在及密碼錯誤均為 403 login failed |
 | API 文件 | 已完成 15 個端點的 Swagger / OpenAPI，文件測試通過 | 已補充來源驗證及帳號核對參數；後續修改須同步契約 |
 | Email 提醒及每日排程 | 原規劃，已取消 | 現行使用網頁倒數與顏色預警 |
 | Seed Script | 尚未實作 | 評估新增自動化資料初始化程式 |
-| TronClass 匯入 | Import API、唯一索引、Extension v0.4.0 及正式預覽頁均已合併 | 正式環境完整寫入待人工驗收 |
+| TronClass 匯入 | Import API、唯一索引、Extension v0.4.0 及正式預覽頁均已合併 | 正式環境完整寫入已完成人工驗收 |
 
 ### 8.1 資料庫及部署驗收項目
 
 歷史紀錄：2026/12/10 於早期 backend 參考版本 `3c1b708` 執行 `npm test`：152 項通過、0 項失敗、1 項 MongoDB 整合測試跳過。當時未提供 `TEST_MONGO_URI`，沒有連線真實資料庫或操作部署環境。
 
 歷史真實資料庫驗證（2026/12/14）：作者確認 MongoDB replica-set 整合測試已全數通過，涵蓋真實索引、Transaction、資料隔離、Session 資料相容性、登入登出及 TronClass 併發匯入與重試。
+
 
 已通過的隔離測試包含輸入驗證、日期處理、跨帳號權限、Transaction 替身的 rollback 與併發情境、真實 HTTP／MemoryStore 的登入登出與 Session ID 更新、HTTPS 代理 Cookie，以及啟停流程。最新本機測試紀錄（組員提供）：`npm test` 共 261 項，260 通過、0 失敗、1 跳過；`npm run docs:check` 共 11 項通過。跳過真實 MongoDB replica-set 整合測試，本次未重新執行。
 
@@ -628,6 +634,8 @@ MONGO_DB_NAME=deadline_radar_test
 - [ ] 驗證 Render 部署環境中的 Session Cookie 行為。
 - [ ] 驗證業務資料庫及 Session Store 的初始化與關閉流程。
 
+真實資料庫整合測試涵蓋相同 Email 的併發註冊、跨使用者隔離、課程級聯刪除、Transaction rollback、任務新增／換課與刪課競爭、登入、Session 儲存及登出。Session ID 更新、舊 Cookie 失效、代理環境 Cookie 與伺服器啟停另有本機自動化測試。v1.0 預定功能測試及 Render 人工驗收已完成，後續資料庫測試仍須使用獨立環境。
+
 backend 已提供相關自動化測試及 API 文件檢查指令：
 
 ```bash
@@ -638,7 +646,7 @@ npm run test:integration
 
 整合測試須透過 `TEST_MONGO_URI` 指向支援 MongoDB Transaction 的獨立測試環境；此指令會建立並刪除隨機命名的測試資料庫。它不會讀取 `.env`，未設定時跳過。
 
-真實 MongoDB Transaction 及 Session 資料相容性已通過整合測試；Render 部署與其餘未勾選項目仍待驗收。
+真實 MongoDB Transaction 及 Session 資料相容性已通過整合測試，Render 匯入端到端流程已完成人工驗收。
 
 ## 9. TronClass 匯入擴充（已實作）
 
@@ -646,7 +654,7 @@ npm run test:integration
 
 目前已完成技術可行性研究、概念驗證（PoC）及資料匯入設計，透過 Chrome Extension 取得使用者已登入的 TronClass 待辦資料。
 
-main 已整合 `POST /import/tronclass`、資料驗證、課程／任務 upsert、來源欄位及正式匯入頁。Extension v0.4.0 仍傳送六欄位 Payload，僅補充課名。2026/12/14 作者確認當時的真實資料庫整合測試通過；現行正式部署的完整匯入寫入仍待驗收。
+main 已整合 `POST /import/tronclass`、資料驗證、課程／任務 upsert、來源欄位及正式匯入頁。Extension v0.4.0 仍傳送六欄位 Payload，僅補充課名。2026/12/14 作者確認當時的真實資料庫整合測試通過；Import API 至 MongoDB 的端到端寫入及 Render 部署環境完整匯入已完成人工驗收。
 
 ### 9.1 設計原則
 

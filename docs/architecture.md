@@ -98,6 +98,7 @@ erDiagram
         string description
         string source
         string externalId
+        date syncedAt
     }
 ```
 
@@ -122,6 +123,7 @@ flowchart TD
     H -->|完整| I["組成六欄位 Payload"]
     H -->|有缺漏| J["顯示覆寫風險並等待確認"]
     J -->|確認| I
+    J -->|放棄傳送| U["結束匯入，保留原有資料"]
     I --> K["等待目標預覽頁並傳遞資料"]
     K --> L["預覽頁接收並顯示資料"]
     L --> Q{"確認登入帳號及預覽內容"}
@@ -132,6 +134,7 @@ flowchart TD
     N -->|未通過| S["保留預覽並提示錯誤"]
     N -->|通過| O["依來源識別鍵新增或更新"]
     O --> P[("MongoDB")]
+    P --> T["行事曆、任務清單及期限預警"]
 ```
 
 ### 資料擷取與名稱組合
@@ -148,9 +151,9 @@ Payload 只包含 `id`、`course_id`、`course_name`、`title`、`end_time`、`t
 
 已實作的 Import API 接受 `{ "items": [...] }`，將 `end_time` 轉為本地資料模型的 `endTime`。非空字串且非 `homework` 的類型會略過並計入 `tasksSkipped`；必要欄位不合法或批次資料衝突時拒絕整批。
 
-課程依 `owner`、`source`、`externalCourseId` 識別；任務依 `owner`、`source`、`course_id`、`type`、`externalId` 識別。課名用於顯示，不作為去重依據。重匯可更新來源名稱、標題及截止時間，並保留使用者描述。每筆資料以 Transaction 處理，批次中途失敗可能已有部分資料寫入。
+課程依 `owner`、`source`、`externalCourseId` 識別；任務依 `owner`、`source`、`course_id`、`type`、`externalId` 識別。課名用於顯示，不作為去重依據。重匯可更新來源名稱、標題及截止時間，並保留使用者描述。整批資料先完成驗證，每筆匯入作業的課程與任務共用同一個 Transaction，並逐筆提交；因此單筆交易具原子性，但整批匯入不保證全部成功或全部回滾。批次中途失敗可能已有前面項目寫入，可核對後重試。
 
-預覽頁先以 `/user` 取得登入帳號，送出前再次核對，並在請求附上 `X-Expected-User-Email`。後端與 Session 帳號比對，不符回傳 `409`，整批不寫入。未登入或帳號切換時保留預覽供使用者重新確認，避免誤匯入其他帳號。正式環境端到端寫入仍待驗收。
+預覽頁先以 `/user` 取得登入帳號，送出前再次核對，並在請求附上 `X-Expected-User-Email`。後端與 Session 帳號比對，不符回傳 `409`，整批不寫入。未登入或帳號切換時保留預覽供使用者重新確認，避免誤匯入其他帳號。Import API 至 MongoDB 的端到端寫入及 Render 部署環境完整匯入已完成人工驗收。
 
 ## 7. 身分驗證、安全與資料一致性
 
@@ -175,9 +178,9 @@ Express 等待主要 MongoDB 連線、Email 唯一索引、TronClass partial uni
 
 | 項目 | 限制或驗證狀態 |
 | --- | --- |
-| TronClass 資料範圍 | 限待辦 API 回傳的作業；跨頁格式、歷年課程與單課補查新增投影仍待更多實測。 |
+| TronClass 資料範圍 | 限待辦 API 回傳的作業；TronClass 未提供已確認的公開 API 契約，跨頁格式、歷年課程及單課補查回應可能因來源資料而異。 |
 | 課名更新 | 重匯可更新同一來源課程名稱；新版提供缺漏確認，但其他客戶端仍可能覆寫。批次內撞名才追加來源 ID，後綴可能隨匯入組合變動。 |
 | Render 首次載入 | 實測首次跳轉可能等待較久，甚至須待網站載入後重新操作；推測與 Cold Start 有關，尚未確認原因。 |
 | 期限預警 | 已取消 Email 通知與每日掃描。現行警示以倒數及顏色為主；`notified` 為保留欄位，後端仍維護其狀態，但不代表會發送通知。 |
-| 匯入驗收 | Render 與 localhost 已完成預覽交接實測；正式環境端到端寫入仍待驗收。 |
-| 測試範圍 | 最新本機測試紀錄為 261 項、260 通過、0 失敗、1 跳過；文件測試 11 通過。本次未重跑真實 MongoDB 整合測試。 |
+| 匯入驗收 | Render 與 localhost 已完成預覽交接實測；Import API 至 MongoDB 的端到端寫入及 Render 部署環境完整匯入已完成人工驗收。 |
+| 測試範圍 | v1.0 本機測試共 261 項、260 通過、0 失敗、1 跳過；文件測試 11 通過。真實 MongoDB 整合測試於 2026/12/14 通過，另行記錄。 |

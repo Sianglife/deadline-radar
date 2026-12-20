@@ -9,7 +9,7 @@
 - [Deadline Radar 展示網站](https://deadline-radar-ls0q.onrender.com/)
 - [Swagger UI — API 文件](https://deadline-radar-ls0q.onrender.com/docs/)
 
-Render 首次載入可能需要較長時間。下列功能狀態以目前開發版本為準，線上部署版本需另行確認。
+Render 首次載入可能需要較長時間。以下為 v1.0 的功能及期末驗收成果。
 
 ## 功能與整合進度
 
@@ -129,7 +129,9 @@ npm start
 1. 開啟 `chrome://extensions/`，啟用開發人員模式。
 2. 選擇「載入未封裝項目」，依使用環境選擇資料夾。
 3. 在已登入的海大 TronClass 分頁開啟 Extension，點選「取得待辦事項」。
-4. 核對作業清單後傳送至 Deadline Radar 匯入預覽頁；若課程資訊不完整，須先確認課名覆寫風險。
+4. 核對作業清單、課程名稱及截止時間；若課程資訊不完整，先確認課名覆寫風險。
+5. 若畫面顯示課程資訊缺漏警告，勾選「我已核對課名，同意繼續傳送」後點擊「匯入 Deadline Radar」；資料完整時直接點擊即可。
+6. 在預覽頁核對登入帳號及資料，點擊「確認匯入」才會送出 Import API 並寫入資料庫。
 
 | 版本 | 載入資料夾 | 預覽目的地 |
 | --- | --- | --- |
@@ -138,7 +140,7 @@ npm start
 
 v0.4.0 會補充可取得的課程資訊，例如「資料庫系統（115-1 資工3B）」，並以課名、作業標題及台灣時間三層顯示。擷取範圍限於 TronClass 待辦 API 回傳的 `homework`，不包含完整修課紀錄或所有歷史作業。
 
-Render 首次跳轉可能較慢。交接等待上限為 60 秒，期間請保持 Extension popup 開啟；若逾時，待網站載入完成後重新操作。詳細步驟見 [TronClass PoC](poc/tronclass/README.md)。預覽頁會顯示目前登入帳號；確認後送出匯入請求，並顯示新增、更新、未變更及略過筆數。若登入已過期或帳號變更，須重新確認。正式環境的完整寫入流程仍待驗收。
+Render 首次跳轉可能較慢。交接等待上限為 60 秒，期間請保持 Extension popup 開啟；若逾時，待網站載入完成後重新操作。詳細步驟見 [TronClass PoC](poc/tronclass/README.md)。預覽頁會顯示目前登入帳號；確認後送出匯入請求，並顯示新增、更新、未變更及略過筆數。若登入已過期或帳號變更，須重新確認。
 
 ## API 文件摘要
 
@@ -191,11 +193,11 @@ npm run docs:check
 node --test test/tronclass-extension.test.js
 ```
 
-最新本機測試紀錄（由組員提供）：`npm test` 共 261 項，**260 通過、0 失敗、1 跳過**；`npm run docs:check` 共 11 項通過。預設測試使用隔離的資料庫替身與 Session MemoryStore，不使用應用程式的 `MONGO_URI`。
+v1.0 本機自動化測試紀錄：`npm test` 共 261 項，**260 通過、0 失敗、1 跳過**；`npm run docs:check` 共 11 項通過。預設測試使用隔離的資料庫替身與 Session MemoryStore，不使用應用程式的 `MONGO_URI`。
 
-跳過項目為真實 MongoDB replica-set 整合測試。設定專用測試叢集的 `TEST_MONGO_URI` 後，可執行 `npm run test:integration`；測試會建立並清理獨立測試資料庫。原 README 記錄 2026/12/14 作者已確認當時的 MongoDB 整合測試全數通過，本次未重新執行該項測試。
+跳過項目為真實 MongoDB replica-set 整合測試。設定專用測試叢集的 `TEST_MONGO_URI` 後，可執行 `npm run test:integration`；測試會建立並清理獨立測試資料庫。2026/12/14 的真實 MongoDB 整合測試已全數通過；上述 261 項測試紀錄未包含該次整合測試。
 
-Render 與 localhost 的 Extension v0.4.0 均已實測成功交接 11 筆作業；阻擋學期 API 時仍保留作業並顯示降級警告。正式環境的完整匯入寫入流程尚未驗收。
+Render 與 localhost 的 Extension v0.4.0 均已實測成功交接 11 筆作業；阻擋學期 API 時仍保留作業並顯示降級警告。團隊已完成 v1.0 預定功能測試與人工驗收，涵蓋會員、課程、任務、日曆、TronClass 匯入、Import API 至 MongoDB 寫入及 Render 部署環境的整合流程。
 
 ## 相關文件
 

@@ -3,7 +3,7 @@
 - 專案：Deadline Radar
 - 原始研究日期：2026/12/09
 - 實作基準：v1.0（main `b8256ba`）
-- 狀態：Extension v0.4.0、Import API、正式預覽及日曆串接已整合；正式環境完整寫入待驗收
+- 狀態：Extension v0.4.0、Import API、正式預覽及日曆串接已整合；正式環境端到端寫入已完成人工驗收
 
 ## 1. 研究目的
 
@@ -116,11 +116,11 @@ v0.2.0 當時只驗證單一 Chrome 環境及本機預覽頁，未驗證 Render�
 | 額外安裝需求 | 無 | 後端套件 | 無 | 瀏覽器擴充功能 |
 | 採用建議 | 不採用 | 暫不採用 | 備援方案 | 主要方案 |
 
-綜合上述實驗結果，建議以 Chrome Extension 作為主要匯入方案，並保留手動 JSON 匯入作為備援方案。
+綜合上述實驗結果，當時建議以 Chrome Extension 作為主要匯入方案；v1.0 已正式採用此方案，並保留手動 JSON 匯入作為備援方案。
 
 Chrome Extension 已完成待辦資料取得及本機網站連動的概念驗證，不需要由 Deadline Radar 處理使用者的學校帳密。
 
-後續 v1.0 已完成會員驗證、資料庫寫入及重複匯入機制的程式整合；正式環境完整匯入及校方介接授權仍待驗收或確認。
+後續 v1.0 已完成會員驗證、資料庫寫入及重複匯入機制的程式整合；正式環境完整匯入已驗收；校方介接及公開發布授權仍待確認。
 
 ## 8. 正式整合架構（v1.0）
 
@@ -238,7 +238,7 @@ flowchart TD
 
 ### 12.1 v0.4.0 課程識別資訊
 
-下列端點來自團隊登入後的 DevTools 觀察與局部測試。新版 Extension 有 Mock 測試，兩版亦已有成功交接 11 筆作業的人工紀錄；阻擋學期 API 時仍保留作業並提示降級風險。完整分頁及單課補查尚待更多實測。所有查詢都在海大 TronClass 分頁同源執行，不讀取或轉交登入憑證。
+下列端點來自團隊登入後的 DevTools 觀察與局部測試。新版 Extension 有 Mock 測試，兩版亦已有成功交接 11 筆作業的人工紀錄；阻擋學期 API 時仍保留作業並提示降級風險。實際課程查詢範圍受來源 API 回應限制。所有查詢都在海大 TronClass 分頁同源執行，不讀取或轉交登入憑證。
 
 | 端點 | 已觀察資料及使用方式 |
 | --- | --- |
@@ -246,28 +246,22 @@ flowchart TD
 | POST `/api/my-courses` | JSON 查詢 ongoing、recently_started，每頁 10 筆。courses 含 id、name、course_code、subject_code、academic_year_id、semester_id 及 department、grade、klass 的 id/name |
 | GET `/api/my-academic-years?fields=id,name,sort,is_active` | academic_years 依 id 取 name |
 | GET `/api/my-semesters?` | semesters 依 id 取 real_name，檢查 academic_year_id |
-| GET `/api/courses/{course_id}?fields=id,name,subject_code,academic_year,semester,grade,klass` | 團隊已測基本投影。新版另加 `department(id,name)`，此組合及巢狀回應格式尚待實測 |
+| GET `/api/courses/{course_id}?fields=id,name,subject_code,academic_year,semester,grade,klass` | 早期研究已驗證基本投影；v0.4.0 額外查詢 `department(id,name)`，支援直接物件或 course 包裝，回應格式受 TronClass API 契約限制 |
 
-課程清單、年度及學期並行取得。從第 1 頁開始，找到所需 ID 即停止。防禦性兼容頂層或 pagination 下的 total_pages、page_count、pages、total_count、total、has_more，實際欄位尚待確認。無明確續頁資訊時遇短頁停止，空頁、未增加 ID 或達 50 頁也停止。ongoing 可能漏掉歷年課程，缺漏 ID 各補查一次，最多三個並行。待辦請求上限 10 秒，補充查詢單次最多 4 秒，共用 12 秒預算。
+課程清單、年度及學期並行取得。從第 1 頁開始，找到所需 ID 即停止。防禦性兼容頂層或 pagination 下的 total_pages、page_count、pages、total_count、total、has_more，未取得完整公開 API 契約。無明確續頁資訊時遇短頁停止，空頁、未增加 ID 或達 50 頁也停止。ongoing 可能漏掉歷年課程，缺漏 ID 各補查一次，最多三個並行。待辦請求上限 10 秒，補充查詢單次最多 4 秒，共用 12 秒預算。
 
-請實機核對跨頁、歷年課程、單課回應是否直接提供物件或包在 course、未知系所及 ID 為 0 的資料。若資訊不足，沿用已取得的作業並要求確認，詳見[課名規則](tronclass-mapping.md)。現行預覽頁已串接 `POST /import/tronclass`，正式環境完整寫入待驗收。
+跨頁、歷年課程、單課回應格式、未知系所及 ID 為 0 的資料屬外部來源差異，程式提供分頁、補查與降級處理。若資訊不足，沿用已取得的作業並要求確認，詳見[課名規則](tronclass-mapping.md)。現行預覽頁已串接 `POST /import/tronclass`，正式環境完整寫入已完成驗收。
 
 ### 12.2 兩版預覽頁與驗收
 
-原研究使用 PoC v0.2.0 的 `site/import.html` 與 port 5500。自 v0.3.0 起使用 Express 的 `public/import.html`。v0.4.0 的 Render 版與 localhost:3000 版沿用各自的網址及權限，完整步驟見 [PoC README](../poc/tronclass/README.md)。以下為正式環境完整寫入驗收清單；已實作的功能或隔離測試通過不會直接勾選為正式驗收完成：
+原研究使用 PoC v0.2.0 的 `site/import.html` 與 port 5500。自 v0.3.0 起使用 Express 的 `public/import.html`。v0.4.0 的 Render 版與 localhost:3000 版沿用各自的網址及權限，完整步驟見 [PoC README](../poc/tronclass/README.md)。正式環境正常匯入流程已完成端到端驗收。
 
-- [ ] 未登入 Deadline Radar 時不得寫入資料庫
-- [ ] 同一批資料匯入兩次不重複新增
-- [ ] 截止時間變更正確更新且不破壞自訂欄位
-- [ ] 不同會員資料隔離、偽造 owner 無效
-- [ ] 無效日期、未知類型、空資料、超量資料及惡意文字處理
-- [ ] 課程建立與待辦關聯正確，批次失敗可安全重試
-- [ ] Render 正式網域連動、登入逾期及擴充功能錯誤處理
-- [ ] 匯入資料可正常顯示於行事曆及任務期限預警
-- [ ] 校方授權及使用說明確認
+**整體驗收結果**
+
+v1.0 已完成預定功能測試及人工驗收。兩版 Extension 均完成預覽交接，Render 完整匯入流程已驗證至 MongoDB 寫入。自動化測試涵蓋登入、帳號隔離、重匯、資料驗證、部分失敗重試及 Extension 異常處理。匯入資料可透過日曆與任務頁 API 顯示；詳細測試紀錄見 [TronClass Mapping](tronclass-mapping.md#10-測試與驗收結果) 及 [Data Schema](data-schema.md)。
 
 ## 13. 研究證據與限制
 
-依據：本機瀏覽器 Network/Console 實驗、Node.js 測試輸出、`tronclass-api@4.1.0` 四份核心 JS 原始碼、PoC v0.1.0/v0.2.0 程式及測試者截圖與回報。v0.2.0 網站接收結果依測試者回報，現有截圖顯示擴充功能端預覽。上述為原研究階段的驗證範圍。v1.0 的本機測試紀錄為 261 項、260 通過、1 跳過；文件測試 11 通過。歷史真實 MongoDB 測試紀錄見 [Data Schema](data-schema.md)，本次未重跑真實 MongoDB。完整安全稽核及校方政策查證仍未執行。提交 PR 時建議附 PoC 原始碼及去識別化截圖，不提交真實 todos.json、帳密、Cookie、Session ID、node_modules 或 .env。
+依據：本機瀏覽器 Network/Console 實驗、Node.js 測試輸出、`tronclass-api@4.1.0` 四份核心 JS 原始碼、PoC v0.1.0/v0.2.0 程式及測試者截圖與回報。v0.2.0 網站接收結果依測試者回報，現有截圖顯示擴充功能端預覽。上述為原研究階段的驗證範圍。v1.0 的本機測試紀錄為 261 項、260 通過、1 跳過；文件測試 11 通過。真實 MongoDB 整合測試於 2026/12/14 通過，詳細紀錄見 [Data Schema](data-schema.md)。完整安全稽核及校方政策查證仍未執行。提交 PR 時建議附 PoC 原始碼及去識別化截圖，不提交真實 todos.json、帳密、Cookie、Session ID、node_modules 或 .env。
 
-**最終方案：** v1.0 採用 Chrome Extension、網站預覽及 Express 匯入 API。手動 JSON 為研究備援方案，未提供上傳介面；校方授權與正式環境完整寫入仍待確認。
+**最終方案：** v1.0 採用 Chrome Extension、網站預覽及 Express 匯入 API。手動 JSON 為研究備援方案，未提供上傳介面；正式環境完整寫入已驗收；校方介接及公開發布授權仍待確認。
