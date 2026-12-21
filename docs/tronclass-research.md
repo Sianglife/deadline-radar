@@ -1,14 +1,15 @@
 # TronClass 待辦資料匯入研究與架構提案
 
 - 專案：Deadline Radar
-- 更新日期：2026/12/09
-- 狀態：PoC 驗證完成，正式整合規格待團隊確認
+- 原始研究日期：2026/12/09
+- 實作基準：v1.0（main `b8256ba`）
+- 狀態：Extension v0.4.0、Import API、正式預覽及日曆串接已整合；正式環境端到端寫入已完成人工驗收
 
 ## 1. 研究目的
 
-讓使用者將海大 TronClass 的作業及截止時間匯入 Deadline Radar，減少手動建立待辦的成本，並沿用既有行事曆及 Email 提醒功能。本研究比較直接 API 請求、第三方登入套件、手動 JSON 匯入及瀏覽器擴充功能，優先避免平台接觸學校帳密。
+讓使用者將海大 TronClass 的作業及截止時間匯入 Deadline Radar，減少手動建立待辦的成本，並沿用現行行事曆、任務管理及期限預警。本研究比較直接 API 請求、第三方登入套件、手動 JSON 匯入及瀏覽器擴充功能，優先避免平台接觸學校帳密。
 
-> 本文件主要記錄 TronClass 匯入的技術研究、實驗結果及方案評估。  
+> 本文件保留早期技術研究、實驗結果及方案評估。第 2–7 節為歷史研究紀錄，第 8、10、12 節說明現行實作；第 9、11 節保留早期設計與分工提案。團隊已取消 Email 通知及每日排程。
 > 正式資料欄位映射、資料庫調整、匯入 API 及更新規則，請參考 [TronClass Data Mapping](tronclass-mapping.md)。  
 
 ## 2. API 與登入機制
@@ -35,7 +36,7 @@ GET https://tronclass.ntou.edu.tw/api/todos?no-intercept=true
 | is_student | boolean | 學生身分相關旗標 |
 | prerequisites | array | 前置條件 |
 
-本次取得 20 筆待辦，其中 12 筆 homework、8 筆 questionnaire。這是單一帳號於測試當下的資料，不代表 API 的完整類型或所有課程、已完成作業及考試。端點為觀察所得，未確認有公開介接契約或校方授權。
+早期研究取得 20 筆待辦，其中 12 筆 homework、8 筆 questionnaire。這是單一帳號於測試當下的資料，不代表 API 的完整類型或所有課程、已完成作業及考試。端點為觀察所得，未確認有公開介接契約或校方授權。
 
 ## 3. 方案 A：網站直接呼叫 API（目前不可行）
 
@@ -78,11 +79,11 @@ GET https://tronclass.ntou.edu.tw/api/todos?no-intercept=true
 
 ## 5. 方案 C：手動 JSON 匯入（可行，備援）
 
-使用者正常登入官方網站後開啟 API，將 JSON 儲存於本機。Node.js 使用 JSON.parse 讀取 todo_list 並列出課程、標題、類型及截止時間，實測成功取得 20 筆資料。正式網站的上傳、驗證及寫入尚未實作。
+使用者正常登入官方網站後開啟 API，將 JSON 儲存於本機。Node.js 使用 JSON.parse 讀取 todo_list 並列出課程、標題、類型及截止時間，實測成功取得 20 筆資料。v1.0 未提供手動 JSON 檔案上傳介面；已有接受 JSON 的 Import API，Extension 為正式操作方式。
 
 優點是不需安裝擴充功能或交付學校帳密；缺點是操作繁瑣，需使用者自行取得檔案。可作為擴充功能不可用時的備援，不是主要操作流程。
 
-## 6. 方案 D：Chrome Extension（PoC 成功，建議採用）
+## 6. 方案 D：Chrome Extension（歷史 PoC，正式採用）
 
 使用 Manifest V3、activeTab、scripting，在使用者主動點擊後於已登入的 TronClass 分頁執行同源 fetch。瀏覽器沿用正常登入狀態，擴充功能不讀取 Cookie 值、不收集學校帳密。
 
@@ -102,7 +103,7 @@ GET https://tronclass.ntou.edu.tw/api/todos?no-intercept=true
 | 網站接收並預覽資料 | 通過（測試者回報） |
 | 不需手動下載或複製 JSON | 通過（測試者回報） |
 
-目前只驗證單一 Chrome 環境及本機預覽頁，未驗證 Render、會員登入、正式 API、MongoDB 寫入或多使用者。PoC 的隱藏欄位不是安全邊界，不能當作可信資料來源；正式版本需驗證登入、來源及內容。擴充功能安裝、校方授權及瀏覽器支援仍待確認。
+v0.2.0 當時只驗證單一 Chrome 環境及本機預覽頁，未驗證 Render、會員登入、正式 API、MongoDB 寫入或多使用者。PoC 的隱藏欄位不是安全邊界，不能當作可信資料來源；正式版本需驗證登入、來源及內容。擴充功能安裝、校方授權及瀏覽器支援仍待確認。
 
 ## 7. 方案比較與結論
 
@@ -115,31 +116,32 @@ GET https://tronclass.ntou.edu.tw/api/todos?no-intercept=true
 | 額外安裝需求 | 無 | 後端套件 | 無 | 瀏覽器擴充功能 |
 | 採用建議 | 不採用 | 暫不採用 | 備援方案 | 主要方案 |
 
-綜合上述實驗結果，建議以 Chrome Extension 作為主要匯入方案，並保留手動 JSON 匯入作為備援方案。
+綜合上述實驗結果，當時建議以 Chrome Extension 作為主要匯入方案；v1.0 已正式採用此方案，並保留手動 JSON 匯入作為備援方案。
 
 Chrome Extension 已完成待辦資料取得及本機網站連動的概念驗證，不需要由 Deadline Radar 處理使用者的學校帳密。
 
-正式環境的會員驗證、資料庫寫入、重複匯入處理及校方介接授權，仍需進一步確認與實作。
+後續 v1.0 已完成會員驗證、資料庫寫入及重複匯入機制的程式整合；正式環境完整匯入已驗收；校方介接及公開發布授權仍待確認。
 
-## 8. 正式整合架構（提案）
+## 8. 正式整合架構（v1.0）
 
 ```mermaid
 flowchart TD
     A[使用者正常登入 TronClass] --> B[Chrome Extension 同源取得待辦]
     B --> C[Deadline Radar 匯入預覽頁]
     C --> D{Deadline Radar 已登入?}
-    D -->|否| E[登入或提示重新匯入]
-    D -->|是| F[確認匯入]
+    D -->|否| E[新分頁登入後回原預覽重查]
+    E --> D
+    D -->|是| F[確認帳號及匯入]
     F --> G[Express Import API]
     G --> H[(MongoDB courses / tasks)]
-    H --> I[行事曆與每日 Email 提醒]
+    H --> I[行事曆與任務期限預警]
 ```
 
-正式版本建議由網站自身呼叫同源後端 API，而非擴充功能直接寫入資料庫。使用者先確認匯入帳號及內容。未登入時 MVP 可要求先登入再重新匯入，避免在 URL 或持久儲存中保留待辦。每日提醒沿用已匯入資料，不代表每日自動同步 TronClass。
+正式版本由網站呼叫同源 Import API。使用者確認帳號及內容，未登入時可開啟新分頁登入並回原預覽重新檢查。送出前重新查詢帳號並附上 `X-Expected-User-Email`，後端與 Session 比對，不符回傳 `409`。待辦不放入 URL 或持久儲存。期限預警使用本地資料庫及前端倒數與顏色，沒有每日寄信或背景同步。
 
-## 9. 資料庫變更提案（需後端確認）
+## 9. 資料庫變更提案（歷史設計）
 
-依先前對 backend commit `0f93014` 的分析，courses 使用 name、owner、createAt、updateAt；tasks 使用 title、endTime、course_id（本地 ObjectId）、type、description、owner、createAt、updateAt。owner 來自會員 Session 的 email。此為先前版本基準，合併前須重新核對最新 backend。
+依先前對 backend commit `0f93014` 的分析，courses 使用 name、owner、createAt、updateAt；tasks 使用 title、endTime、course_id（本地 ObjectId）、type、description、owner、createAt、updateAt。owner 來自會員 Session 的 email。這是早期提案基準，後續來源欄位及複合索引均已實作；現行規格見 [Data Schema](data-schema.md) 與 [Mapping](tronclass-mapping.md)。以下保留當時的提案措辭。
 
 | Collection | 建議新增欄位 | 型別 | 說明 |
 |---|---|---|---|
@@ -177,9 +179,9 @@ flowchart TD
 - 不因某筆資料從 todo_list 消失就刪除本地待辦，因為消失可能代表完成、過期或 API 篩選。
 - 建議來源欄位（標題、截止時間）由 TronClass 更新，使用者自訂 description 保留；若允許手動修改來源欄位，需決定覆寫或提示衝突。課程刪除後再次匯入是否重建亦需確認。
 
-## 10. Import API 規格提案（未實作）
+## 10. Import API 規格（已實作）
 
-建議新增 `POST /import/tronclass`（路徑待後端確認），沿用既有 Express Session。前端傳送預覽確認後的資料，不傳送 owner、學校帳密、Cookie 或 Session token。
+已實作 `POST /import/tronclass`，沿用 Express Session。前端傳送預覽確認後的資料，不傳送 owner、學校帳密、Cookie 或 Session token。
 
 以下為合成範例：
 
@@ -198,7 +200,7 @@ flowchart TD
 }
 ```
 
-建議回傳（數值為示意）：
+成功回傳（數值為示意）：
 
 ```json
 {
@@ -210,9 +212,11 @@ flowchart TD
 }
 ```
 
-後端應先驗證整批格式、長度、日期、類型及 ID，再執行寫入；限制 payload 大小及筆數（例如 200 筆，待確認），檢查 Session、CSRF/Origin、所有權，避免直接將任意輸入展開至 MongoDB 查詢。建議 401 未登入、400 格式錯誤、413 超過大小限制；併發或部分失敗須有明確回應。是否使用 transaction 或可重試的逐筆 upsert 需討論。匯入本身不立即寄信，沿用既有提醒排程。
+後端先驗證請求與批次內容，限制 200 筆及 256 KiB，檢查 Session、Origin 與帳號核對 Header。格式錯誤回傳 400、未登入 401、來源不符 403、帳號不符 409、超量 413、不支援編碼 415。每筆課程及任務使用 Transaction，部分失敗回傳 500，可能已有先前項目寫入，可手動重試。詳細契約見 [OpenAPI](openapi/import.yaml)。
 
-## 11. 團隊待討論事項與分工建議
+## 11. 團隊待討論事項與分工建議（歷史提案）
+
+以下是早期規劃紀錄，現行分工見 README，功能狀態以第 8、10、12 節及現行資料對應文件為準。
 
 | 項目 | 需確認的變更 | 建議負責 |
 |---|---|---|
@@ -225,16 +229,16 @@ flowchart TD
 | 前端 | 匯入預覽頁、確認按鈕、結果提示、未登入處理、設定頁安裝說明 | 前端 |
 | Extension | 正式目標網域、最小權限、錯誤處理、版本與安裝方式 | 資料負責人（提案） |
 | 部署 | Render HTTPS、Session cookie、反向代理設定、正式頁面連動 | 後端與前端 |
-| 提醒 | 匯入後沿用既有每日掃描，不新增背景登入 | 後端 |
+| 提醒 | 原規劃沿用每日掃描，後續團隊已取消；現行使用前端期限預警 | 後端 |
 | 授權 | 確認校方是否允許此介接、資料使用及擴充功能發布 | 全組 |
 
 上述分工僅為建議，未經組員同意不視為已指派。正式環境不得收集學校帳密、匯出 Cookie 或將個人待辦寫入公開 repo。使用者應能確認匯入內容及刪除本地資料；擴充功能正式版僅授權必要網域，使用 HTTPS，避免在 URL、日誌或長期儲存保留待辦。PoC 的 DOM 傳遞方式需配合正式頁面及登入流程重新驗證。
 
 ## 12. 重現方式及後續驗收
 
-## v0.4.0 課程識別資訊
+### 12.1 v0.4.0 課程識別資訊
 
-下列端點來自團隊登入後的 DevTools 觀察與局部測試。新版 Extension 的整體流程以 Mock 驗證，尚待實機驗收。所有查詢都在海大 TronClass 分頁同源執行，不讀取或轉交登入憑證。
+下列端點來自團隊登入後的 DevTools 觀察與局部測試。新版 Extension 有 Mock 測試，兩版亦已有成功交接 11 筆作業的人工紀錄；阻擋學期 API 時仍保留作業並提示降級風險。實際課程查詢範圍受來源 API 回應限制。所有查詢都在海大 TronClass 分頁同源執行，不讀取或轉交登入憑證。
 
 | 端點 | 已觀察資料及使用方式 |
 | --- | --- |
@@ -242,28 +246,22 @@ flowchart TD
 | POST `/api/my-courses` | JSON 查詢 ongoing、recently_started，每頁 10 筆。courses 含 id、name、course_code、subject_code、academic_year_id、semester_id 及 department、grade、klass 的 id/name |
 | GET `/api/my-academic-years?fields=id,name,sort,is_active` | academic_years 依 id 取 name |
 | GET `/api/my-semesters?` | semesters 依 id 取 real_name，檢查 academic_year_id |
-| GET `/api/courses/{course_id}?fields=id,name,subject_code,academic_year,semester,grade,klass` | 團隊已測基本投影。新版另加 `department(id,name)`，此組合及巢狀回應格式尚待實測 |
+| GET `/api/courses/{course_id}?fields=id,name,subject_code,academic_year,semester,grade,klass` | 早期研究已驗證基本投影；v0.4.0 額外查詢 `department(id,name)`，支援直接物件或 course 包裝，回應格式受 TronClass API 契約限制 |
 
-課程清單、年度及學期並行取得。從第 1 頁開始，找到所需 ID 即停止。防禦性兼容頂層或 pagination 下的 total_pages、page_count、pages、total_count、total、has_more，實際欄位尚待確認。無明確續頁資訊時遇短頁停止，空頁、未增加 ID 或達 50 頁也停止。ongoing 可能漏掉歷年課程，缺漏 ID 各補查一次，最多三個並行。待辦請求上限 10 秒，補充查詢單次最多 4 秒，共用 12 秒預算。
+課程清單、年度及學期並行取得。從第 1 頁開始，找到所需 ID 即停止。防禦性兼容頂層或 pagination 下的 total_pages、page_count、pages、total_count、total、has_more，未取得完整公開 API 契約。無明確續頁資訊時遇短頁停止，空頁、未增加 ID 或達 50 頁也停止。ongoing 可能漏掉歷年課程，缺漏 ID 各補查一次，最多三個並行。待辦請求上限 10 秒，補充查詢單次最多 4 秒，共用 12 秒預算。
 
-請實機核對跨頁、歷年課程、單課回應是否直接提供物件或包在 course、未知系所及 ID 為 0 的資料。若資訊不足，沿用已取得的作業並要求確認，詳見[課名規則](tronclass-mapping.md)。現有 API 已實作 `POST /import/tronclass`，本分支的預覽頁僅接收資料。
+跨頁、歷年課程、單課回應格式、未知系所及 ID 為 0 的資料屬外部來源差異，程式提供分頁、補查與降級處理。若資訊不足，沿用已取得的作業並要求確認，詳見[課名規則](tronclass-mapping.md)。現行預覽頁已串接 `POST /import/tronclass`，正式環境完整寫入已完成驗收。
 
-### 兩版預覽頁
+### 12.2 兩版預覽頁與驗收
 
-原研究使用 PoC v0.2.0 的 `site/import.html` 與 port 5500。自 v0.3.0 起使用 Express 的 `public/import.html`。v0.4.0 的 Render 版與 localhost:3000 版沿用各自的網址及權限，完整步驟見 [PoC README](../poc/tronclass/README.md)。正式環境需另外測試：
+原研究使用 PoC v0.2.0 的 `site/import.html` 與 port 5500。自 v0.3.0 起使用 Express 的 `public/import.html`。v0.4.0 的 Render 版與 localhost:3000 版沿用各自的網址及權限，完整步驟見 [PoC README](../poc/tronclass/README.md)。正式環境正常匯入流程已完成端到端驗收。
 
-- [ ] 未登入 Deadline Radar 時不得寫入資料庫
-- [ ] 同一批資料匯入兩次不重複新增
-- [ ] 截止時間變更正確更新且不破壞自訂欄位
-- [ ] 不同會員資料隔離、偽造 owner 無效
-- [ ] 無效日期、未知類型、空資料、超量資料及惡意文字處理
-- [ ] 課程建立與待辦關聯正確，批次失敗可安全重試
-- [ ] Render 正式網域連動、登入逾期及擴充功能錯誤處理
-- [ ] 匯入資料可正常顯示於行事曆及既有提醒流程
-- [ ] 校方授權及使用說明確認
+**整體驗收結果**
+
+v1.0 已完成預定功能測試及人工驗收。兩版 Extension 均完成預覽交接，Render 完整匯入流程已驗證至 MongoDB 寫入。自動化測試涵蓋登入、帳號隔離、重匯、資料驗證、部分失敗重試及 Extension 異常處理。匯入資料可透過日曆與任務頁 API 顯示；詳細測試紀錄見 [TronClass Mapping](tronclass-mapping.md#10-測試與驗收結果) 及 [Data Schema](data-schema.md)。
 
 ## 13. 研究證據與限制
 
-依據：本機瀏覽器 Network/Console 實驗、Node.js 測試輸出、npm 4.1.0 四份核心 JS 原始碼、PoC v0.1.0/v0.2.0 程式及測試者截圖與回報。v0.2.0 網站接收結果依測試者回報，現有截圖顯示擴充功能端預覽。未做完整安全稽核、校方政策查證或正式後端測試。提交 PR 時建議附 PoC 原始碼及去識別化截圖，不提交真實 todos.json、帳密、Cookie、Session ID、node_modules 或 .env。
+依據：本機瀏覽器 Network/Console 實驗、Node.js 測試輸出、`tronclass-api@4.1.0` 四份核心 JS 原始碼、PoC v0.1.0/v0.2.0 程式及測試者截圖與回報。v0.2.0 網站接收結果依測試者回報，現有截圖顯示擴充功能端預覽。上述為原研究階段的驗證範圍。v1.0 的本機測試紀錄為 261 項、260 通過、1 跳過；文件測試 11 通過。真實 MongoDB 整合測試於 2026/12/14 通過，詳細紀錄見 [Data Schema](data-schema.md)。完整安全稽核及校方政策查證仍未執行。提交 PR 時建議附 PoC 原始碼及去識別化截圖，不提交真實 todos.json、帳密、Cookie、Session ID、node_modules 或 .env。
 
-**最終建議：** 在團隊確認介接授權及整合規格後，採用 Chrome Extension + 網站預覽 + Express 匯入 API，保留手動 JSON 備援；不採用目前已失敗的直接跨域請求，也不將未驗證的第三方代登入納入 MVP。
+**最終方案：** v1.0 採用 Chrome Extension、網站預覽及 Express 匯入 API。手動 JSON 為研究備援方案，未提供上傳介面；正式環境完整寫入已驗收；校方介接及公開發布授權仍待確認。
